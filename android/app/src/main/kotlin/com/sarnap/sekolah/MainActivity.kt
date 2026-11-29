@@ -1,4 +1,4 @@
-package com.example.sekolah_app
+package com.sarnap.sekolah
 
 import io.flutter.embedding.android.FlutterActivity
 
