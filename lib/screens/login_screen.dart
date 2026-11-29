@@ -50,7 +50,16 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     );
     _animationController.forward();
     _loadSavedCredentials();
-    // TIDAK ADA panggil loadSchoolProfile di sini
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncDefaultLogoIfLoggedOut());
+  }
+
+  Future<void> _syncDefaultLogoIfLoggedOut() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasSession = (prefs.getString('token') ?? '').isNotEmpty &&
+        (prefs.getString('user') ?? '').isNotEmpty;
+    if (!hasSession && mounted) {
+      await context.read<SchoolProvider>().reset();
+    }
   }
 
   Future<void> _loadSavedCredentials() async {
@@ -250,67 +259,100 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
                                       return Column(
                                         children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(14),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: primaryGreen, width: 2),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: darkerGreen.withOpacity(0.12),
-                                                  blurRadius: 18,
-                                                  spreadRadius: 2,
-                                                  offset: const Offset(0, 6),
+                                          if (isLoading)
+                                            Container(
+                                              padding: const EdgeInsets.all(14),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(color: primaryGreen, width: 2),
+                                              ),
+                                              child: const SizedBox(
+                                                width: 52,
+                                                height: 52,
+                                                child: CircularProgressIndicator(
+                                                  color: primaryGreen,
+                                                  strokeWidth: 2,
                                                 ),
-                                              ],
-                                            ),
-                                            child: isLoading
-                                                ? const SizedBox(
-                                                    width: 52,
-                                                    height: 52,
-                                                    child: CircularProgressIndicator(
-                                                      color: primaryGreen,
-                                                      strokeWidth: 2,
-                                                    ),
-                                                  )
-                                                : (logo.isNotEmpty
-                                                    ? ClipOval(
-                                                        child: Image.network(
-                                                          logo,
-                                                          width: 52,
-                                                          height: 52,
-                                                          fit: BoxFit.cover,
-                                                          loadingBuilder: (context, child, loadingProgress) {
-                                                            if (loadingProgress == null) return child;
-                                                            return const SizedBox(
-                                                              width: 52,
-                                                              height: 52,
-                                                              child: Center(
-                                                                child: CircularProgressIndicator(
-                                                                  color: primaryGreen,
-                                                                  strokeWidth: 2,
-                                                                ),
-                                                              ),
-                                                            );
-                                                          },
-                                                          errorBuilder: (context, error, stackTrace) =>
-                                                              const Icon(
-                                                            Icons.school_rounded,
-                                                            size: 52,
-                                                            color: primaryGreen,
-                                                          ),
+                                              ),
+                                            )
+                                          else if (logo.isNotEmpty)
+                                            Container(
+                                              padding: const EdgeInsets.all(10),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(color: primaryGreen, width: 2),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: darkerGreen.withOpacity(0.12),
+                                                    blurRadius: 18,
+                                                    spreadRadius: 2,
+                                                    offset: const Offset(0, 6),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: ClipOval(
+                                                child: Image.network(
+                                                  logo,
+                                                  width: 64,
+                                                  height: 64,
+                                                  fit: BoxFit.cover,
+                                                  loadingBuilder: (context, child, loadingProgress) {
+                                                    if (loadingProgress == null) return child;
+                                                    return const SizedBox(
+                                                      width: 64,
+                                                      height: 64,
+                                                      child: Center(
+                                                        child: CircularProgressIndicator(
+                                                          color: primaryGreen,
+                                                          strokeWidth: 2,
                                                         ),
-                                                      )
-                                                    : const Icon(
-                                                        Icons.school_rounded,
-                                                        size: 52,
-                                                        color: primaryGreen,
-                                                      )),
-                                          ),
+                                                      ),
+                                                    );
+                                                  },
+                                                  errorBuilder: (context, error, stackTrace) =>
+                                                      Image.asset(
+                                                    'assets/images/sta_icon.png',
+                                                    width: 64,
+                                                    height: 64,
+                                                    fit: BoxFit.cover,
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF0B152F),
+                                                borderRadius: BorderRadius.circular(18),
+                                                border: Border.all(
+                                                  color: const Color(0xFF19D3F3).withOpacity(0.35),
+                                                  width: 1.5,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: darkerGreen.withOpacity(0.18),
+                                                    blurRadius: 20,
+                                                    spreadRadius: 1,
+                                                    offset: const Offset(0, 8),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius: BorderRadius.circular(10),
+                                                child: Image.asset(
+                                                  'assets/images/sta_logo.png',
+                                                  width: 156,
+                                                  height: 86,
+                                                  fit: BoxFit.contain,
+                                                ),
+                                              ),
+                                            ),
                                           const SizedBox(height: 14),
                                           Text(
-                                            nama.isNotEmpty ? nama : 'Sekolah',
+                                            nama.isNotEmpty ? nama : 'STA Sekolah',
                                             textAlign: TextAlign.center,
                                             style: const TextStyle(
                                               fontSize: 24,
@@ -326,9 +368,11 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                               color: darkGreen,
                                               borderRadius: BorderRadius.circular(20),
                                             ),
-                                            child: const Text(
-                                              'Sistem Informasi Sekolah',
-                                              style: TextStyle(
+                                            child: Text(
+                                              nama.isNotEmpty
+                                                  ? 'Sistem Informasi Sekolah'
+                                                  : 'Sarnap Teknologi Anantara',
+                                              style: const TextStyle(
                                                 fontSize: 11,
                                                 color: Colors.white,
                                                 letterSpacing: 0.8,

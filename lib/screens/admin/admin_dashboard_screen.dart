@@ -538,14 +538,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             child: Image.network(
                               logoUrl,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                Icons.admin_panel_settings,
-                                color: Colors.white,
-                                size: 32,
+                              errorBuilder: (_, __, ___) => ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Image.asset('assets/images/sta_icon.png', fit: BoxFit.cover),
                               ),
                             ),
                           )
-                        : const Icon(Icons.admin_panel_settings, color: Colors.white, size: 32),
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.asset('assets/images/sta_icon.png', fit: BoxFit.cover),
+                          ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(

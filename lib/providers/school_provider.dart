@@ -35,6 +35,25 @@ class SchoolProvider with ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isLoaded => _isLoaded;
 
+  Future<void> reset() async {
+    _idSekolah = '';
+    _namaSekolah = '';
+    _alamatSekolah = '';
+    _teleponSekolah = '';
+    _emailSekolah = '';
+    _websiteSekolah = '';
+    _logoUrl = '';
+    _latitude = 0.0;
+    _longitude = 0.0;
+    _radiusMaksimal = 0.0;
+    _jamMasuk = '';
+    _jamPulang = '';
+    _isLoading = false;
+    _isLoaded = false;
+    await SchoolService.clearCache();
+    notifyListeners();
+  }
+
   Future<void> loadSchoolProfile({bool forceReload = false}) async {
     if (forceReload) {
       _isLoaded = false;
@@ -55,10 +74,7 @@ class SchoolProvider with ChangeNotifier {
         _updateFromData(schoolData);
         await SchoolService.cacheSchoolInfo(schoolData);
       } else {
-        final cachedData = await SchoolService.getCachedSchoolInfo();
-        if (cachedData != null) {
-          _updateFromData(cachedData);
-        }
+        await SchoolService.clearCache();
       }
     } catch (e) {
       print('Error loading school data: $e');

@@ -524,11 +524,25 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen> {
                                     child: Center(child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)),
                                   );
                                 },
-                                errorBuilder: (context, error, stackTrace) => const Icon(Icons.school, color: Colors.white, size: 20),
+                                errorBuilder: (context, error, stackTrace) => ClipOval(
+                                  child: Image.asset(
+                                    'assets/images/sta_icon.png',
+                                    width: 30,
+                                    height: 30,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
                               ),
                             )
                           else
-                            const Icon(Icons.school, color: Colors.white, size: 20),
+                            ClipOval(
+                              child: Image.asset(
+                                'assets/images/sta_icon.png',
+                                width: 30,
+                                height: 30,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

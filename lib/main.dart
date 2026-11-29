@@ -33,7 +33,9 @@ class MyApp extends StatelessWidget {
       child: Consumer<SchoolProvider>(
         builder: (context, schoolProvider, child) {
           return MaterialApp(
-            title: schoolProvider.namaSekolah,
+            title: schoolProvider.namaSekolah.isNotEmpty
+                ? schoolProvider.namaSekolah
+                : 'STA Sekolah',
             debugShowCheckedModeBanner: false,
             
             // ✅ Konfigurasi Locale Bahasa Indonesia
