@@ -189,6 +189,8 @@ Untuk admin, `jabatan = 'keuangan'` membuka menu keuangan di aplikasi.
 | GET | `/api/sekolah/info?sekolah_id=` (publik; `sekolah_id` wajib bila sekolah lebih dari satu) |
 | PUT | `/api/sekolah/lokasi` · `/api/sekolah/info` *(admin; selalu untuk sekolahnya sendiri)* |
 | GET/POST/PUT/DELETE | `/api/sekolah` dan `/api/sekolah/:id` *(superadmin)* |
+| GET | `/api/app/version` (publik; info versi terbaru aplikasi mobile) |
+| PUT | `/api/app/version` *(superadmin; perbarui versi terbaru & catatan rilis)* |
 | GET | `/api/health` |
 
 ### Siswa

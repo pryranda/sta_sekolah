@@ -828,7 +828,12 @@ window.STA = window.STA || {};
   // SUPERADMIN — KELOLA SEKOLAH
   // ====================================================================
   async function renderSuperadminSekolah(root) {
-    const rows = (await apiFetch('/sekolah')).data || [];
+    const [schRes, verRes] = await Promise.all([
+      apiFetch('/sekolah'),
+      apiFetch('/app/version').catch(() => ({ data: {} })),
+    ]);
+    const rows = schRes.data || [];
+    const ver = verRes.data || {};
     root.innerHTML = `
       <div class="card">
         <div class="toolbar">
@@ -853,7 +858,55 @@ window.STA = window.STA || {};
           </table>
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Notifikasi Update Aplikasi Mobile</h3>
+        </div>
+        <form id="sa-ver-form" class="form-stack">
+          <div class="form-grid">
+            <div class="form-group"><label>Versi Terbaru (latest_version)</label><input name="latest_version" type="text" value="${esc(ver.latest_version || '1.0.0')}" required /></div>
+            <div class="form-group"><label>Build Terbaru (latest_build)</label><input name="latest_build" type="number" min="1" value="${esc(ver.latest_build ?? 1)}" required /></div>
+            <div class="form-group"><label>Versi Minimum (min_version)</label><input name="min_version" type="text" value="${esc(ver.min_version || '1.0.0')}" required /></div>
+            <div class="form-group"><label>Build Minimum (min_build)</label><input name="min_build" type="number" min="1" value="${esc(ver.min_build ?? 1)}" required /></div>
+            <div class="form-group full"><label>URL Play Store (Android)</label><input name="android_url" type="url" value="${esc(ver.android_url || '')}" /></div>
+            <div class="form-group full"><label>URL App Store (iOS, opsional)</label><input name="ios_url" type="url" value="${esc(ver.ios_url || '')}" /></div>
+            <div class="form-group full"><label>Catatan Update (release_notes)</label><textarea name="release_notes" placeholder="Perbaikan bug & peningkatan performa...">${esc(ver.release_notes || '')}</textarea></div>
+            <div class="form-group full">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input name="force_update" type="checkbox" ${ver.force_update ? 'checked' : ''} style="width:auto;" />
+                <span>Wajib Update (pengguna versi lama tidak bisa menutup dialog update)</span>
+              </label>
+            </div>
+          </div>
+          <div><button type="submit" class="btn btn-primary">Simpan Pengaturan Update</button></div>
+        </form>
+      </div>
     `;
+
+    const verForm = root.querySelector('#sa-ver-form');
+    if (verForm) {
+      verForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(verForm);
+        const body = {
+          latest_version: String(fd.get('latest_version') || '').trim(),
+          latest_build: Number(fd.get('latest_build') || 1),
+          min_version: String(fd.get('min_version') || '').trim(),
+          min_build: Number(fd.get('min_build') || 1),
+          android_url: String(fd.get('android_url') || '').trim(),
+          ios_url: String(fd.get('ios_url') || '').trim(),
+          release_notes: String(fd.get('release_notes') || ''),
+          force_update: Boolean(verForm.querySelector('[name="force_update"]').checked),
+        };
+        try {
+          await apiFetch('/app/version', { method: 'PUT', body });
+          toast('Pengaturan versi aplikasi disimpan', 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+    }
 
     root.querySelector('#btn-sa-add').onclick = () => {
       const wrap = document.createElement('form');

@@ -34,6 +34,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 // --- routes ---------------------------------------------------------
+app.use('/api/app', require('./routes/app'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/sekolah', require('./routes/sekolah'));
 app.use('/api/student', require('./routes/student'));

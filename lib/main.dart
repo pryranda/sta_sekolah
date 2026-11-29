@@ -11,13 +11,29 @@ import 'screens/teacher/teacher_dashboard_screen.dart';
 import 'screens/admin/admin_dashboard_screen.dart';
 import 'screens/admin/admin_schedule_screen.dart';
 import 'screens/admin/admin_holiday_screen.dart';
+import 'services/update_service.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({Key? key}) : super(key: key);
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      UpdateService.checkOnStartup(_navigatorKey);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +49,7 @@ class MyApp extends StatelessWidget {
       child: Consumer<SchoolProvider>(
         builder: (context, schoolProvider, child) {
           return MaterialApp(
+            navigatorKey: _navigatorKey,
             title: schoolProvider.namaSekolah.isNotEmpty
                 ? schoolProvider.namaSekolah
                 : 'System Informasi Sekolah',
