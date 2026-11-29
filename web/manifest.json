@@ -1,11 +1,11 @@
 {
-    "name": "STA Sekolah",
-    "short_name": "STA Sekolah",
+    "name": "System Informasi Sekolah",
+    "short_name": "System Informasi Sekolah",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0B152F",
     "theme_color": "#0B152F",
-    "description": "STA Sekolah - Sistem Informasi Sekolah.",
+    "description": "System Informasi Sekolah - Sarnap Teknologi Anantara.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

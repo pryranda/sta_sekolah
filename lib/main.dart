@@ -35,7 +35,7 @@ class MyApp extends StatelessWidget {
           return MaterialApp(
             title: schoolProvider.namaSekolah.isNotEmpty
                 ? schoolProvider.namaSekolah
-                : 'STA Sekolah',
+                : 'System Informasi Sekolah',
             debugShowCheckedModeBanner: false,
             
             // ✅ Konfigurasi Locale Bahasa Indonesia

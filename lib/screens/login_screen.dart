@@ -352,7 +352,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                             ),
                                           const SizedBox(height: 14),
                                           Text(
-                                            nama.isNotEmpty ? nama : 'STA Sekolah',
+                                            nama.isNotEmpty ? nama : 'System Informasi Sekolah',
                                             textAlign: TextAlign.center,
                                             style: const TextStyle(
                                               fontSize: 24,
