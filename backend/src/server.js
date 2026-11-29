@@ -23,6 +23,12 @@ for (const sub of ['', 'bukti', 'tugas', 'logo']) {
 }
 app.use('/uploads', express.static(config.uploadDir, { maxAge: '1h' }));
 
+// --- kebijakan privasi publik (Play Store) ---------------------------
+const privacyFile = path.join(__dirname, '..', 'public', 'privacy-policy.html');
+app.get(['/privacy-policy', '/privacy-policy.html'], (req, res) => {
+  res.sendFile(privacyFile);
+});
+
 // --- healthcheck ----------------------------------------------------
 app.get('/api/health', async (req, res) => {
   try {
