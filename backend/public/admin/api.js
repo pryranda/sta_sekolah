@@ -3,7 +3,7 @@
 window.STA = window.STA || {};
 
 (function (STA) {
-  const DEFAULT_API_FALLBACK = 'http://10.0.0.39:5001/api';
+  const DEFAULT_API_FALLBACK = 'http://103.139.245.242:5001/api';
   const STORAGE_API = 'sta_admin_api_url';
   const STORAGE_TOKEN = 'sta_admin_token';
   const STORAGE_USER = 'sta_admin_user';

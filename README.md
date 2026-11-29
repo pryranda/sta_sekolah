@@ -2,7 +2,7 @@
 
 Aplikasi manajemen sekolah multi-tenant berbasis **Flutter** (Android, iOS, Web) dengan backend **Node.js + Express + MySQL 8** di folder [`backend/`](backend/).
 
-Server API aktif: **`http://10.0.0.39:5001/api`**
+Server API aktif: **`http://103.139.245.242:5001/api`** (NAT ke `10.0.0.39:5001`)
 
 ---
 
@@ -46,7 +46,7 @@ sta_sekolah/
 Semua endpoint REST dan URL file unggahan pada aplikasi Flutter diatur terpusat di [`lib/config/api_config.dart`](lib/config/api_config.dart):
 
 ```dart
-const String kApiHost = 'http://10.0.0.39:5001';
+const String kApiHost = 'http://103.139.245.242:5001';
 const String kApiBaseUrl = '$kApiHost/api';
 const String kApiUploadsUrl = '$kApiHost/uploads';
 ```
@@ -89,7 +89,7 @@ Lalu buka `http://localhost:8080` di browser (tekan **Cmd + Shift + R** / hard r
 flutter run
 ```
 
-Catatan HTTP cleartext (`http://10.0.0.39:5001`):
+Catatan HTTP cleartext (`http://103.139.245.242:5001`):
 - **Android**: `android:usesCleartextTraffic="true"` sudah diaktifkan di [`android/app/src/main/AndroidManifest.xml`](android/app/src/main/AndroidManifest.xml).
 - **iOS**: [`ios/Runner/Info.plist`](ios/Runner/Info.plist) belum menyertakan pengecualian `NSAppTransportSecurity` (`NSAllowsArbitraryLoads`). Untuk build iOS dengan endpoint HTTP non-HTTPS, tambahkan konfigurasi ATS atau gunakan HTTPS.
 
@@ -99,14 +99,14 @@ Catatan HTTP cleartext (`http://10.0.0.39:5001`):
 
 Untuk kebutuhan admin sekolah (upload massal siswa/guru/mapel/orang tua via CSV atau copy-paste Excel, kelola kelas, jadwal, pengumuman, verifikasi SPP, dan pengaturan sekolah), tersedia **Panel Web Admin** ringan (HTML/CSS/JS) di [`backend/public/admin/`](backend/public/admin/) yang berjalan terpisah dari port API demi keamanan:
 
-- **Di server (`sta-admin-web.service`):** **`http://10.0.0.39:8082/`** (dibatasi firewall hanya untuk jaringan `10.0.0.0/24`, terhubung ke API `http://10.0.0.39:5001/api`)
+- **Di server (`sta-admin-web.service`):** **`http://10.0.0.39:8082/`** (dibatasi firewall hanya untuk jaringan `10.0.0.0/24`)
 - **Di komputer lokal:**
 
 ```bash
 cd backend && npm run start:admin-web
 ```
 
-Lalu buka `http://localhost:8082` (default mengarah ke `http://10.0.0.39:5001/api`, dapat diubah di form login pada bagian **Pengaturan Server API**).
+Lalu buka `http://localhost:8082` (default mengarah ke `http://103.139.245.242:5001/api`, dapat diubah di form login pada bagian **Pengaturan Server API**).
 
 ---
 
