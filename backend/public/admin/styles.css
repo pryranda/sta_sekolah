@@ -1,14 +1,14 @@
 :root {
-  --bg: #f4f7f6;
+  --bg: #f3f6fe;
   --surface: #ffffff;
-  --surface-alt: #f8faf9;
-  --border: #dfe6e2;
-  --text: #182721;
-  --text-muted: #5d7068;
-  --primary: #1f6f54;
-  --primary-hover: #175741;
-  --primary-soft: #e6f4ee;
-  --accent: #7bc8a4;
+  --surface-alt: #f8faff;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --primary: #2d65eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #ebf2fe;
+  --accent: #f97316;
   --danger: #c53b3b;
   --danger-soft: #fdecec;
   --warning: #b86e00;

@@ -71,7 +71,7 @@ class _MyAppState extends State<MyApp> {
             // Theme
             theme: ThemeData(
               colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF7BC8A4),
+                seedColor: const Color(0xFF2D65EB),
               ),
               useMaterial3: true,
               scaffoldBackgroundColor: const Color(0xFFF6F8FA),
@@ -109,7 +109,7 @@ class _MyAppState extends State<MyApp> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF7BC8A4), width: 1.5),
+                  borderSide: const BorderSide(color: Color(0xFF2D65EB), width: 1.5),
                 ),
               ),
               elevatedButtonTheme: ElevatedButtonThemeData(

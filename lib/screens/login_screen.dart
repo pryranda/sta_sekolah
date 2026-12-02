@@ -1,56 +1,86 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../services/api_service.dart';
-import 'home_screen.dart';
-import 'student_dashboard_screen.dart';
-import 'parent_dashboard_screen.dart';
-import 'teacher/teacher_dashboard_screen.dart';
-import 'admin/admin_dashboard_screen.dart';
-import 'superadmin/superadmin_dashboard_screen.dart';
+
+import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../providers/school_provider.dart';
+import '../services/api_service.dart';
 import '../widgets/responsive_layout.dart';
+import 'admin/admin_dashboard_screen.dart';
+import 'home_screen.dart';
+import 'parent_dashboard_screen.dart';
+import 'student_dashboard_screen.dart';
+import 'superadmin/superadmin_dashboard_screen.dart';
+import 'teacher/teacher_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({Key? key}) : super(key: key);
+  const LoginScreen({super.key});
 
   @override
-  _LoginScreenState createState() => _LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStateMixin {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   bool _obscureText = true;
   bool _rememberMe = false;
+  String _versionLabel = '';
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
 
-  static const Color primaryGreen = Color(0xFF7BC8A4);
-  static const Color darkGreen = Color(0xFF2D5A4A);
-  static const Color darkerGreen = Color(0xFF1A3D32);
-  static const Color softWhite = Color(0xFFF8F9FA);
+  static const Color brandBlue = Color(0xFF2D65EB);
+  static const Color deepBlue = Color(0xFF1E3A8A);
+  static const Color midBlue = Color(0xFF1D4ED8);
+  static const Color accentOrange = Color(0xFFF97316);
+  static const Color softOrangeBg = Color(0xFFFFF7ED);
+  static const Color softOrangeBorder = Color(0xFFFED7AA);
+  static const Color deepOrange = Color(0xFFC2410C);
+  static const Color skyAccent = Color(0xFF0EA5E9);
+  static const Color pageBg = Color(0xFFF3F6FE);
+  static const Color softInputBg = Color(0xFFF8FAFF);
+  static const Color inkPrimary = Color(0xFF0F172A);
+  static const Color inkMuted = Color(0xFF64748B);
 
   @override
   void initState() {
     super.initState();
     _animationController = AnimationController(
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 900),
       vsync: this,
     );
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
     );
-    _slideAnimation = Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeOut),
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.12),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
     );
     _animationController.forward();
     _loadSavedCredentials();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncDefaultLogoIfLoggedOut());
+    _loadPackageVersion();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _syncDefaultLogoIfLoggedOut());
+  }
+
+  Future<void> _loadPackageVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      setState(() {
+        _versionLabel = 'v${info.version}';
+      });
+    } catch (_) {
+      // Ignore if platform channel is unavailable in tests.
+    }
   }
 
   Future<void> _syncDefaultLogoIfLoggedOut() async {
@@ -65,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   Future<void> _loadSavedCredentials() async {
     final prefs = await SharedPreferences.getInstance();
     final savedUsername = prefs.getString('remembered_username');
-    if (savedUsername != null) {
+    if (savedUsername != null && mounted) {
       setState(() {
         _usernameController.text = savedUsername;
         _rememberMe = true;
@@ -91,7 +121,10 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         await prefs.setString('user', jsonEncode(result['data']['user']));
 
         if (_rememberMe) {
-          await prefs.setString('remembered_username', _usernameController.text.trim());
+          await prefs.setString(
+            'remembered_username',
+            _usernameController.text.trim(),
+          );
         } else {
           await prefs.remove('remembered_username');
         }
@@ -100,15 +133,18 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         await prefs.remove('school_info');
 
         final user = result['data']['user'];
-        final userRole = (user['role'] ?? user['role_name'] ?? '').toString().toLowerCase();
+        final userRole =
+            (user['role'] ?? user['role_name'] ?? '').toString().toLowerCase();
 
         // Superadmin tidak terikat satu sekolah, jadi tidak ada profil sekolah
         // yang perlu dimuat untuknya.
-        if (userRole != 'superadmin') {
-          await context.read<SchoolProvider>().loadSchoolProfile(forceReload: true);
+        if (userRole != 'superadmin' && mounted) {
+          await context
+              .read<SchoolProvider>()
+              .loadSchoolProfile(forceReload: true);
         }
 
-        Widget targetScreen;
+        final Widget targetScreen;
         switch (userRole) {
           case 'siswa':
             targetScreen = const StudentDashboardScreen();
@@ -141,28 +177,168 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(result['message'] ?? 'Login gagal'),
-              backgroundColor: darkerGreen,
+              backgroundColor: deepBlue,
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           );
         }
       }
     } catch (e) {
-      debugPrint('❌ Login error: $e');
+      debugPrint('Login error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Connection error: $e'),
-            backgroundColor: darkerGreen,
+            backgroundColor: deepBlue,
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
         );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Widget _buildHeroLogo(SchoolProvider schoolProvider) {
+    final isLoading = schoolProvider.isLoading;
+    final logo = schoolProvider.logoUrl;
+
+    if (isLoading) {
+      return Container(
+        width: 92,
+        height: 92,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: inkPrimary.withValues(alpha: 0.18),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: const CircularProgressIndicator(
+          color: brandBlue,
+          strokeWidth: 2.5,
+        ),
+      );
+    }
+
+    if (logo.isNotEmpty) {
+      return Container(
+        width: 92,
+        height: 92,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: inkPrimary.withValues(alpha: 0.22),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: Image.network(
+            logo,
+            fit: BoxFit.cover,
+            loadingBuilder: (context, child, loadingProgress) {
+              if (loadingProgress == null) return child;
+              return const Center(
+                child: CircularProgressIndicator(
+                  color: brandBlue,
+                  strokeWidth: 2,
+                ),
+              );
+            },
+            errorBuilder: (context, error, stackTrace) => Image.asset(
+              'assets/images/sta_icon.png',
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 94,
+      height: 94,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.94),
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: inkPrimary.withValues(alpha: 0.22),
+            blurRadius: 26,
+            spreadRadius: 1,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Image.asset(
+          'assets/images/sta_logo.png',
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _buildInputDecoration({
+    required String label,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    final baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+    );
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(
+        fontSize: 13.5,
+        color: inkMuted,
+        fontWeight: FontWeight.w500,
+      ),
+      floatingLabelStyle: const TextStyle(
+        color: brandBlue,
+        fontWeight: FontWeight.w600,
+      ),
+      prefixIcon: Container(
+        margin: const EdgeInsets.all(7),
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: brandBlue.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(
+          icon,
+          color: brandBlue,
+          size: 18,
+        ),
+      ),
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      filled: true,
+      fillColor: softInputBg,
+      border: baseBorder,
+      enabledBorder: baseBorder,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: brandBlue, width: 1.6),
+      ),
+    );
   }
 
   @override
@@ -176,557 +352,586 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFE8F8F0),
-              Color(0xFFB8F0D8),
-              Color(0xFF7BC8A4),
-            ],
-            stops: [0.0, 0.5, 1.0],
+      backgroundColor: pageBg,
+      body: Stack(
+        children: [
+          // Curved royal-blue hero backdrop harmonized with logo
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 330,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [deepBlue, brandBlue, Color(0xFF2563EB)],
+                  stops: [0.0, 0.58, 1.0],
+                ),
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.elliptical(420, 64),
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -70,
+                    right: -45,
+                    child: _BackdropOrb(
+                      size: 210,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                  Positioned(
+                    top: 60,
+                    left: -60,
+                    child: _BackdropOrb(
+                      size: 170,
+                      color: skyAccent.withValues(alpha: 0.22),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 18,
+                    right: 45,
+                    child: _BackdropOrb(
+                      size: 90,
+                      color: Colors.white.withValues(alpha: 0.07),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // Dekorasi lingkaran
-              Positioned(
-                top: -60,
-                right: -60,
-                child: Container(
-                  width: 180,
-                  height: 180,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.3),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, viewportConstraints) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 22,
                   ),
-                ),
-              ),
-              Positioned(
-                bottom: 30,
-                left: -70,
-                child: Container(
-                  width: 200,
-                  height: 200,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.2),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 200,
-                right: -30,
-                child: Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: darkerGreen.withOpacity(0.06),
-                  ),
-                ),
-              ),
-
-              LayoutBuilder(
-                builder: (context, viewportConstraints) {
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: (viewportConstraints.maxHeight - 56).clamp(0, double.infinity),
-                      ),
-                      child: Center(
-                        child: ResponsiveCenter(
-                          maxWidth: 430,
-                          child: FadeTransition(
-                            opacity: _fadeAnimation,
-                            child: SlideTransition(
-                              position: _slideAnimation,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // ==========================================
-                                  // LOGO & NAMA SEKOLAH
-                                  // ==========================================
-                                  Consumer<SchoolProvider>(
-                                    builder: (context, schoolProvider, child) {
-                                      final isLoading = schoolProvider.isLoading;
-                                      final logo = schoolProvider.logoUrl;
-                                      final nama = schoolProvider.namaSekolah;
-
-                                      return Column(
-                                        children: [
-                                          if (isLoading)
-                                            Container(
-                                              padding: const EdgeInsets.all(14),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                shape: BoxShape.circle,
-                                                border: Border.all(color: primaryGreen, width: 2),
-                                              ),
-                                              child: const SizedBox(
-                                                width: 52,
-                                                height: 52,
-                                                child: CircularProgressIndicator(
-                                                  color: primaryGreen,
-                                                  strokeWidth: 2,
-                                                ),
-                                              ),
-                                            )
-                                          else if (logo.isNotEmpty)
-                                            Container(
-                                              padding: const EdgeInsets.all(10),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                shape: BoxShape.circle,
-                                                border: Border.all(color: primaryGreen, width: 2),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: darkerGreen.withOpacity(0.12),
-                                                    blurRadius: 18,
-                                                    spreadRadius: 2,
-                                                    offset: const Offset(0, 6),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: ClipOval(
-                                                child: Image.network(
-                                                  logo,
-                                                  width: 64,
-                                                  height: 64,
-                                                  fit: BoxFit.cover,
-                                                  loadingBuilder: (context, child, loadingProgress) {
-                                                    if (loadingProgress == null) return child;
-                                                    return const SizedBox(
-                                                      width: 64,
-                                                      height: 64,
-                                                      child: Center(
-                                                        child: CircularProgressIndicator(
-                                                          color: primaryGreen,
-                                                          strokeWidth: 2,
-                                                        ),
-                                                      ),
-                                                    );
-                                                  },
-                                                  errorBuilder: (context, error, stackTrace) =>
-                                                      Image.asset(
-                                                    'assets/images/sta_icon.png',
-                                                    width: 64,
-                                                    height: 64,
-                                                    fit: BoxFit.cover,
-                                                  ),
-                                                ),
-                                              ),
-                                            )
-                                          else
-                                            Container(
-                                              width: 104,
-                                              height: 104,
-                                              padding: const EdgeInsets.all(6),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: const Color(0xFF2D65EB).withValues(alpha: 0.16),
-                                                  width: 1.5,
-                                                ),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: const Color(0xFF2D65EB).withValues(alpha: 0.20),
-                                                    blurRadius: 22,
-                                                    spreadRadius: 1,
-                                                    offset: const Offset(0, 8),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: ClipOval(
-                                                child: Image.asset(
-                                                  'assets/images/sta_logo.png',
-                                                  fit: BoxFit.cover,
-                                                ),
-                                              ),
-                                            ),
-                                          const SizedBox(height: 14),
-                                          Text(
-                                            nama.isNotEmpty ? nama : 'System Informasi Sekolah',
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              fontSize: 24,
-                                              fontWeight: FontWeight.w800,
-                                              color: darkerGreen,
-                                              letterSpacing: 0.6,
-                                            ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: (viewportConstraints.maxHeight - 44)
+                          .clamp(0, double.infinity),
+                    ),
+                    child: Center(
+                      child: ResponsiveCenter(
+                        maxWidth: 430,
+                        child: FadeTransition(
+                          opacity: _fadeAnimation,
+                          child: SlideTransition(
+                            position: _slideAnimation,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Consumer<SchoolProvider>(
+                                  builder: (context, schoolProvider, _) {
+                                    final nama = schoolProvider.namaSekolah;
+                                    return Column(
+                                      children: [
+                                        _buildHeroLogo(schoolProvider),
+                                        const SizedBox(height: 16),
+                                        Text(
+                                          nama.isNotEmpty
+                                              ? nama
+                                              : 'System Informasi Sekolah',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontSize: 23,
+                                            fontWeight: FontWeight.w800,
+                                            color: Colors.white,
+                                            letterSpacing: -0.3,
                                           ),
-                                          const SizedBox(height: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                                            decoration: BoxDecoration(
-                                              color: darkGreen,
-                                              borderRadius: BorderRadius.circular(20),
-                                            ),
-                                            child: Text(
-                                              nama.isNotEmpty
-                                                  ? 'Sistem Informasi Sekolah'
-                                                  : 'Sarnap Teknologi Anantara',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Colors.white,
-                                                letterSpacing: 0.8,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(height: 28),
-
-                                  // Login Card
-                                  Container(
-                                    padding: const EdgeInsets.all(24),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(22),
-                                      border: Border.all(color: primaryGreen.withOpacity(0.22), width: 1),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: darkerGreen.withOpacity(0.10),
-                                          blurRadius: 28,
-                                          spreadRadius: 2,
-                                          offset: const Offset(0, 10),
                                         ),
-                                      ],
-                                    ),
-                                    child: Form(
-                                      key: _formKey,
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                                        children: [
-                                          Row(
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            border: Border.all(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.28),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Container(
-                                                width: 4,
-                                                height: 32,
-                                                decoration: BoxDecoration(
-                                                  color: primaryGreen,
-                                                  borderRadius: BorderRadius.circular(2),
+                                                width: 7,
+                                                height: 7,
+                                                decoration: const BoxDecoration(
+                                                  color: Color(0xFFFDBA74),
+                                                  shape: BoxShape.circle,
                                                 ),
                                               ),
-                                              const SizedBox(width: 12),
-                                              const Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      'Selamat Datang',
-                                                      style: TextStyle(
-                                                        fontSize: 20,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: darkerGreen,
-                                                      ),
-                                                    ),
-                                                    Text(
-                                                      'Silakan login untuk melanjutkan',
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: Colors.grey,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 22),
-                                          TextFormField(
-                                            controller: _usernameController,
-                                            textInputAction: TextInputAction.next,
-                                            decoration: InputDecoration(
-                                              labelText: 'Username / NIS',
-                                              labelStyle: const TextStyle(fontSize: 13),
-                                              prefixIcon: Container(
-                                                margin: const EdgeInsets.all(6),
-                                                padding: const EdgeInsets.all(6),
-                                                decoration: BoxDecoration(
-                                                  color: primaryGreen.withOpacity(0.12),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                ),
-                                                child: const Icon(
-                                                  Icons.person_outline,
-                                                  color: primaryGreen,
-                                                  size: 18,
-                                                ),
-                                              ),
-                                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-                                              filled: true,
-                                              fillColor: softWhite,
-                                            ),
-                                            validator: (value) {
-                                              if (value == null || value.trim().isEmpty) {
-                                                return 'Username tidak boleh kosong';
-                                              }
-                                              return null;
-                                            },
-                                          ),
-                                          const SizedBox(height: 14),
-                                          TextFormField(
-                                            controller: _passwordController,
-                                            obscureText: _obscureText,
-                                            textInputAction: TextInputAction.done,
-                                            onFieldSubmitted: (_) => _isLoading ? null : _login(),
-                                            decoration: InputDecoration(
-                                              labelText: 'Password',
-                                              labelStyle: const TextStyle(fontSize: 13),
-                                              prefixIcon: Container(
-                                                margin: const EdgeInsets.all(6),
-                                                padding: const EdgeInsets.all(6),
-                                                decoration: BoxDecoration(
-                                                  color: primaryGreen.withOpacity(0.12),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                ),
-                                                child: const Icon(
-                                                  Icons.lock_outline,
-                                                  color: primaryGreen,
-                                                  size: 18,
-                                                ),
-                                              ),
-                                              suffixIcon: IconButton(
-                                                icon: Icon(
-                                                  _obscureText ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                                  color: Colors.grey[600],
-                                                  size: 18,
-                                                ),
-                                                onPressed: () {
-                                                  setState(() => _obscureText = !_obscureText);
-                                                },
-                                              ),
-                                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-                                              filled: true,
-                                              fillColor: softWhite,
-                                            ),
-                                            validator: (value) {
-                                              if (value == null || value.isEmpty) {
-                                                return 'Password tidak boleh kosong';
-                                              }
-                                              return null;
-                                            },
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              InkWell(
-                                                borderRadius: BorderRadius.circular(6),
-                                                onTap: () => setState(() => _rememberMe = !_rememberMe),
-                                                child: Padding(
-                                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                                                  child: Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      SizedBox(
-                                                        width: 18,
-                                                        height: 18,
-                                                        child: Checkbox(
-                                                          value: _rememberMe,
-                                                          onChanged: (value) {
-                                                            setState(() => _rememberMe = value ?? false);
-                                                          },
-                                                          activeColor: primaryGreen,
-                                                          checkColor: Colors.white,
-                                                          shape: RoundedRectangleBorder(
-                                                            borderRadius: BorderRadius.circular(4),
-                                                          ),
-                                                          side: BorderSide(color: Colors.grey[400]!),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 8),
-                                                      Text(
-                                                        'Ingat saya',
-                                                        style: TextStyle(
-                                                          color: Colors.grey[700],
-                                                          fontSize: 12.5,
-                                                          fontWeight: FontWeight.w500,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                              const Spacer(),
-                                              TextButton(
-                                                onPressed: () {
-                                                  showDialog(
-                                                    context: context,
-                                                    builder: (ctx) => AlertDialog(
-                                                      title: const Text('Lupa Password?'),
-                                                      content: const Text(
-                                                        'Silakan hubungi admin sekolah atau bagian tata usaha untuk mereset password akun Anda.',
-                                                      ),
-                                                      actions: [
-                                                        ElevatedButton(
-                                                          onPressed: () => Navigator.pop(ctx),
-                                                          style: ElevatedButton.styleFrom(
-                                                            backgroundColor: darkGreen,
-                                                            foregroundColor: Colors.white,
-                                                          ),
-                                                          child: const Text('Mengerti'),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  );
-                                                },
-                                                style: TextButton.styleFrom(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                                  minimumSize: const Size(0, 0),
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                ),
-                                                child: const Text(
-                                                  'Lupa password?',
-                                                  style: TextStyle(
-                                                    color: darkGreen,
-                                                    fontSize: 12.5,
+                                              const SizedBox(width: 7),
+                                              Flexible(
+                                                child: Text(
+                                                  nama.isNotEmpty
+                                                      ? 'Portal Layanan Akademik'
+                                                      : 'Platform Akademik Digital Terpadu',
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: Colors.white,
+                                                    letterSpacing: 0.3,
                                                     fontWeight: FontWeight.w600,
                                                   ),
                                                 ),
                                               ),
                                             ],
                                           ),
-                                          const SizedBox(height: 18),
-                                          _isLoading
-                                              ? const SizedBox(
-                                                  height: 46,
-                                                  child: Center(child: CircularProgressIndicator(color: primaryGreen)),
-                                                )
-                                              : Container(
-                                                  height: 46,
-                                                  decoration: BoxDecoration(
-                                                    gradient: const LinearGradient(
-                                                      colors: [darkGreen, darkerGreen],
-                                                      begin: Alignment.centerLeft,
-                                                      end: Alignment.centerRight,
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 24),
+
+                                // Elevated Login Card
+                                Container(
+                                  padding: const EdgeInsets.all(24),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: deepBlue.withValues(alpha: 0.10),
+                                        blurRadius: 32,
+                                        spreadRadius: 1,
+                                        offset: const Offset(0, 14),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Form(
+                                    key: _formKey,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              width: 4.5,
+                                              height: 34,
+                                              decoration: BoxDecoration(
+                                                gradient: const LinearGradient(
+                                                  begin: Alignment.topCenter,
+                                                  end: Alignment.bottomCenter,
+                                                  colors: [brandBlue, accentOrange],
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            const Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Selamat Datang',
+                                                    style: TextStyle(
+                                                      fontSize: 20,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: inkPrimary,
+                                                      letterSpacing: -0.3,
                                                     ),
-                                                    borderRadius: BorderRadius.circular(12),
-                                                    boxShadow: [
-                                                      BoxShadow(
-                                                        color: darkGreen.withOpacity(0.28),
-                                                        blurRadius: 12,
-                                                        offset: const Offset(0, 4),
+                                                  ),
+                                                  SizedBox(height: 2),
+                                                  Text(
+                                                    'Masuk untuk mengakses layanan sekolah',
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      color: inkMuted,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 22),
+                                        TextFormField(
+                                          controller: _usernameController,
+                                          textInputAction: TextInputAction.next,
+                                          decoration: _buildInputDecoration(
+                                            label: 'Username / NIS',
+                                            icon: Icons.person_outline_rounded,
+                                          ),
+                                          validator: (value) {
+                                            if (value == null ||
+                                                value.trim().isEmpty) {
+                                              return 'Username tidak boleh kosong';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                        const SizedBox(height: 14),
+                                        TextFormField(
+                                          controller: _passwordController,
+                                          obscureText: _obscureText,
+                                          textInputAction: TextInputAction.done,
+                                          onFieldSubmitted: (_) =>
+                                              _isLoading ? null : _login(),
+                                          decoration: _buildInputDecoration(
+                                            label: 'Password',
+                                            icon: Icons.lock_outline_rounded,
+                                            suffixIcon: IconButton(
+                                              icon: Icon(
+                                                _obscureText
+                                                    ? Icons.visibility_outlined
+                                                    : Icons
+                                                        .visibility_off_outlined,
+                                                color: inkMuted,
+                                                size: 19,
+                                              ),
+                                              onPressed: () {
+                                                setState(
+                                                  () => _obscureText =
+                                                      !_obscureText,
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          validator: (value) {
+                                            if (value == null ||
+                                                value.isEmpty) {
+                                              return 'Password tidak boleh kosong';
+                                            }
+                                            return null;
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Row(
+                                          children: [
+                                            InkWell(
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              onTap: () => setState(
+                                                () =>
+                                                    _rememberMe = !_rememberMe,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 4,
+                                                  horizontal: 2,
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    SizedBox(
+                                                      width: 18,
+                                                      height: 18,
+                                                      child: Checkbox(
+                                                        value: _rememberMe,
+                                                        onChanged: (value) {
+                                                          setState(
+                                                            () => _rememberMe =
+                                                                value ?? false,
+                                                          );
+                                                        },
+                                                        activeColor: brandBlue,
+                                                        checkColor:
+                                                            Colors.white,
+                                                        shape:
+                                                            RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(4),
+                                                        ),
+                                                        side: const BorderSide(
+                                                          color:
+                                                              Color(0xFFCBD5E1),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    const Text(
+                                                      'Ingat saya',
+                                                      style: TextStyle(
+                                                        color:
+                                                            Color(0xFF475569),
+                                                        fontSize: 12.5,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            TextButton(
+                                              onPressed: () {
+                                                showDialog(
+                                                  context: context,
+                                                  builder: (ctx) => AlertDialog(
+                                                    title: const Text(
+                                                      'Lupa Password?',
+                                                    ),
+                                                    content: const Text(
+                                                      'Silakan hubungi admin sekolah atau bagian tata usaha untuk mereset password akun Anda.',
+                                                    ),
+                                                    actions: [
+                                                      ElevatedButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(ctx),
+                                                        style: ElevatedButton
+                                                            .styleFrom(
+                                                          backgroundColor:
+                                                              brandBlue,
+                                                          foregroundColor:
+                                                              Colors.white,
+                                                        ),
+                                                        child: const Text(
+                                                          'Mengerti',
+                                                        ),
                                                       ),
                                                     ],
                                                   ),
-                                                  child: ElevatedButton(
-                                                    onPressed: _login,
-                                                    style: ElevatedButton.styleFrom(
-                                                      backgroundColor: Colors.transparent,
-                                                      shadowColor: Colors.transparent,
-                                                      shape: RoundedRectangleBorder(
-                                                        borderRadius: BorderRadius.circular(12),
-                                                      ),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
-                                                      children: [
-                                                        const Text(
-                                                          'Masuk',
-                                                          style: TextStyle(
-                                                            fontSize: 15,
-                                                            fontWeight: FontWeight.bold,
-                                                            color: Colors.white,
-                                                            letterSpacing: 0.6,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(width: 8),
-                                                        Container(
-                                                          padding: const EdgeInsets.all(4),
-                                                          decoration: const BoxDecoration(
-                                                            color: primaryGreen,
-                                                            shape: BoxShape.circle,
-                                                          ),
-                                                          child: const Icon(
-                                                            Icons.arrow_forward,
-                                                            color: Colors.white,
-                                                            size: 13,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
+                                                );
+                                              },
+                                              style: TextButton.styleFrom(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 4,
                                                 ),
-                                          const SizedBox(height: 16),
-                                          Row(
-                                            children: [
-                                              Expanded(child: Divider(color: Colors.grey[300], thickness: 0.8)),
-                                              const Padding(
-                                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                                child: Text(
-                                                  'atau',
-                                                  style: TextStyle(color: Colors.grey, fontSize: 11.5),
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              child: const Text(
+                                                'Lupa password?',
+                                                style: TextStyle(
+                                                  color: brandBlue,
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
-                                              Expanded(child: Divider(color: Colors.grey[300], thickness: 0.8)),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 14),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-                                            decoration: BoxDecoration(
-                                              color: primaryGreen.withOpacity(0.08),
-                                              borderRadius: BorderRadius.circular(10),
-                                              border: Border.all(color: primaryGreen.withOpacity(0.2)),
                                             ),
-                                            child: Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                const Icon(
-                                                  Icons.info_outline,
-                                                  size: 15,
-                                                  color: darkGreen,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Flexible(
-                                                  child: Text(
-                                                    'Hubungi admin sekolah untuk bantuan akun',
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: darkerGreen.withOpacity(0.75),
-                                                      fontWeight: FontWeight.w500,
-                                                    ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 18),
+                                        _isLoading
+                                            ? const SizedBox(
+                                                height: 50,
+                                                child: Center(
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    color: brandBlue,
                                                   ),
                                                 ),
-                                              ],
+                                              )
+                                            : Container(
+                                                height: 50,
+                                                decoration: BoxDecoration(
+                                                  gradient:
+                                                      const LinearGradient(
+                                                    colors: [
+                                                      brandBlue,
+                                                      midBlue,
+                                                    ],
+                                                    begin: Alignment.centerLeft,
+                                                    end: Alignment.centerRight,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: brandBlue
+                                                          .withValues(
+                                                        alpha: 0.34,
+                                                      ),
+                                                      blurRadius: 16,
+                                                      offset:
+                                                          const Offset(0, 6),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: ElevatedButton(
+                                                  onPressed: _login,
+                                                  style:
+                                                      ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        Colors.transparent,
+                                                    shadowColor:
+                                                        Colors.transparent,
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        14,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      const Text(
+                                                        'Masuk',
+                                                        style: TextStyle(
+                                                          fontSize: 15.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: Colors.white,
+                                                          letterSpacing: 0.4,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 10),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .all(4.5),
+                                                        decoration:
+                                                            const BoxDecoration(
+                                                          color: accentOrange,
+                                                          shape:
+                                                              BoxShape.circle,
+                                                        ),
+                                                        child: const Icon(
+                                                          Icons
+                                                              .arrow_forward_rounded,
+                                                          color: Colors.white,
+                                                          size: 14,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                        const SizedBox(height: 16),
+                                        const Row(
+                                          children: [
+                                            Expanded(
+                                              child: Divider(
+                                                color: Color(0xFFE2E8F0),
+                                                thickness: 0.9,
+                                              ),
+                                            ),
+                                            Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                              ),
+                                              child: Text(
+                                                'atau',
+                                                style: TextStyle(
+                                                  color: Color(0xFF94A3B8),
+                                                  fontSize: 11.5,
+                                                ),
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: Divider(
+                                                color: Color(0xFFE2E8F0),
+                                                thickness: 0.9,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 11,
+                                            horizontal: 12,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: softOrangeBg,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: softOrangeBorder,
                                             ),
                                           ),
-                                        ],
-                                      ),
+                                          child: const Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                Icons.info_outline_rounded,
+                                                size: 16,
+                                                color: accentOrange,
+                                              ),
+                                              SizedBox(width: 7),
+                                              Flexible(
+                                                child: Text(
+                                                  'Hubungi admin sekolah untuk bantuan akun',
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: deepOrange,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-
-                                  const SizedBox(height: 18),
-                                  Text(
-                                    '© 2026 STA • v1.0.0',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: darkerGreen.withOpacity(0.55),
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                ),
+                                const SizedBox(height: 20),
+                                Text(
+                                  _versionLabel.isEmpty
+                                      ? '© 2026 System Informasi Sekolah'
+                                      : '© 2026 System Informasi Sekolah • $_versionLabel',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: inkMuted,
+                                    fontWeight: FontWeight.w500,
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
                     ),
-                  );
-                },
-              ),
-            ],
+                  ),
+                );
+              },
+            ),
           ),
-        ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BackdropOrb extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const _BackdropOrb({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
       ),
     );
   }

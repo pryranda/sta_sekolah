@@ -22,7 +22,7 @@ void main() {
     );
 
     expect(find.text('System Informasi Sekolah'), findsOneWidget);
-    expect(find.text('Sarnap Teknologi Anantara'), findsOneWidget);
+    expect(find.text('Platform Akademik Digital Terpadu'), findsOneWidget);
     expect(find.text('Mempersiapkan sistem...'), findsOneWidget);
 
     // Advance past minimum splash duration so transition completes cleanly.
@@ -30,5 +30,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SplashScreen), findsNothing);
+    expect(find.text('Selamat Datang'), findsOneWidget);
   });
 }

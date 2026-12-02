@@ -213,22 +213,18 @@ class _SplashScreenState extends State<SplashScreen>
                     child: ScaleTransition(
                       scale: _logoScale,
                       child: Container(
-                        width: 124,
-                        height: 124,
-                        padding: const EdgeInsets.all(7),
+                        width: 116,
+                        height: 116,
+                        padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: _brandBlue.withValues(alpha: 0.14),
-                            width: 1.5,
-                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: _brandBlue.withValues(alpha: 0.22),
-                              blurRadius: 32,
+                              color: _brandBlue.withValues(alpha: 0.24),
+                              blurRadius: 30,
                               spreadRadius: 2,
-                              offset: const Offset(0, 14),
+                              offset: const Offset(0, 12),
                             ),
                           ],
                         ),
@@ -262,20 +258,37 @@ class _SplashScreenState extends State<SplashScreen>
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
-                              vertical: 5,
+                              vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: _brandBlue.withValues(alpha: 0.09),
+                              color: _brandBlue.withValues(alpha: 0.08),
                               borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text(
-                              'Sarnap Teknologi Anantara',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: _brandBlue,
-                                letterSpacing: 0.2,
+                              border: Border.all(
+                                color: _brandBlue.withValues(alpha: 0.14),
                               ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFFF97316),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                const Text(
+                                  'Platform Akademik Digital Terpadu',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: _brandBlue,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -319,8 +332,8 @@ class _SplashScreenState extends State<SplashScreen>
                     padding: const EdgeInsets.only(bottom: 20),
                     child: Text(
                       _versionLabel.isEmpty
-                          ? 'STA Digital Education'
-                          : 'STA Digital Education • $_versionLabel',
+                          ? 'Portal Pendidikan Digital'
+                          : 'Portal Pendidikan Digital • $_versionLabel',
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
