@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'providers/school_provider.dart';
 import 'providers/student_provider.dart';
 import 'screens/login_screen.dart';
+import 'screens/splash_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/student_dashboard_screen.dart';
 import 'screens/parent_dashboard_screen.dart';
@@ -123,7 +124,7 @@ class _MyAppState extends State<MyApp> {
             
             // Routes
             routes: {
-              '/': (context) => const LoginScreen(),
+              '/': (context) => const SplashScreen(),
               '/login': (context) => const LoginScreen(),
               '/home': (context) => const HomeScreen(),
               '/student-dashboard': (context) => const StudentDashboardScreen(),

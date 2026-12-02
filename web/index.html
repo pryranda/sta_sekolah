@@ -31,8 +31,97 @@
 
   <title>System Informasi Sekolah</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(145deg, #EEF4FF 0%, #FFFFFF 55%, #EAF1FF 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    #splash-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #FFFFFF 0%, #EDF3FF 65%, #E3ECFF 100%);
+      transition: opacity 0.35s ease-out;
+    }
+    #splash-loader.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .splash-logo-wrap {
+      width: 104px;
+      height: 104px;
+      border-radius: 50%;
+      padding: 6px;
+      background: #FFFFFF;
+      box-shadow: 0 16px 36px rgba(45, 101, 235, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: splashPulse 1.8s ease-in-out infinite;
+    }
+    .splash-logo-wrap img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .splash-title {
+      margin-top: 22px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #0F172A;
+      letter-spacing: -0.2px;
+    }
+    .splash-subtitle {
+      margin-top: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #475569;
+    }
+    .splash-spinner {
+      margin-top: 28px;
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(45, 101, 235, 0.18);
+      border-top-color: #2D65EB;
+      border-radius: 50%;
+      animation: splashSpin 0.8s linear infinite;
+    }
+    @keyframes splashSpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes splashPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+  </style>
 </head>
 <body>
+  <div id="splash-loader" aria-label="Memuat System Informasi Sekolah">
+    <div class="splash-logo-wrap">
+      <img src="favicon.png" alt="Logo STA" />
+    </div>
+    <div class="splash-title">System Informasi Sekolah</div>
+    <div class="splash-subtitle">Sarnap Teknologi Anantara</div>
+    <div class="splash-spinner"></div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var loader = document.getElementById('splash-loader');
+      if (loader) {
+        loader.classList.add('fade-out');
+        setTimeout(function () { loader.remove(); }, 380);
+      }
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

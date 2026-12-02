@@ -323,30 +323,29 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                             )
                                           else
                                             Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                              width: 104,
+                                              height: 104,
+                                              padding: const EdgeInsets.all(6),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFF0B152F),
-                                                borderRadius: BorderRadius.circular(18),
+                                                color: Colors.white,
+                                                shape: BoxShape.circle,
                                                 border: Border.all(
-                                                  color: const Color(0xFF19D3F3).withOpacity(0.35),
+                                                  color: const Color(0xFF2D65EB).withValues(alpha: 0.16),
                                                   width: 1.5,
                                                 ),
                                                 boxShadow: [
                                                   BoxShadow(
-                                                    color: darkerGreen.withOpacity(0.18),
-                                                    blurRadius: 20,
+                                                    color: const Color(0xFF2D65EB).withValues(alpha: 0.20),
+                                                    blurRadius: 22,
                                                     spreadRadius: 1,
                                                     offset: const Offset(0, 8),
                                                   ),
                                                 ],
                                               ),
-                                              child: ClipRRect(
-                                                borderRadius: BorderRadius.circular(10),
+                                              child: ClipOval(
                                                 child: Image.asset(
                                                   'assets/images/sta_logo.png',
-                                                  width: 156,
-                                                  height: 86,
-                                                  fit: BoxFit.contain,
+                                                  fit: BoxFit.cover,
                                                 ),
                                               ),
                                             ),
@@ -418,25 +417,27 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                                 ),
                                               ),
                                               const SizedBox(width: 12),
-                                              const Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'Selamat Datang',
-                                                    style: TextStyle(
-                                                      fontSize: 20,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: darkerGreen,
+                                              const Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      'Selamat Datang',
+                                                      style: TextStyle(
+                                                        fontSize: 20,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: darkerGreen,
+                                                      ),
                                                     ),
-                                                  ),
-                                                  Text(
-                                                    'Silakan login untuk melanjutkan',
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: Colors.grey,
+                                                    Text(
+                                                      'Silakan login untuk melanjutkan',
+                                                      style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: Colors.grey,
+                                                      ),
                                                     ),
-                                                  ),
-                                                ],
+                                                  ],
+                                                ),
                                               ),
                                             ],
                                           ),
