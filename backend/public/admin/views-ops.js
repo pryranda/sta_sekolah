@@ -721,6 +721,100 @@ window.STA = window.STA || {};
   }
 
   // ====================================================================
+  // HELPER FORM ATRIBUT SEKOLAH (dipakai Admin Sekolah & Superadmin)
+  // ====================================================================
+  const JENJANG_OPTS = ['PAUD', 'TK', 'SD', 'SMP', 'SMA', 'SMK', 'MI', 'MTs', 'MA', 'SLB'];
+  const STATUS_OPTS = ['Negeri', 'Swasta'];
+  const AKREDITASI_OPTS = ['A', 'B', 'C', 'Belum Terakreditasi'];
+
+  function renderSelectOptions(options, current) {
+    const cur = String(current || '').trim();
+    const list = cur && !options.includes(cur) ? [cur, ...options] : options;
+    return [
+      '<option value="">-- Pilih --</option>',
+      ...list.map((opt) => `<option value="${esc(opt)}" ${opt === cur ? 'selected' : ''}>${esc(opt)}</option>`),
+    ].join('');
+  }
+
+  function renderSekolahCoreFields(s = {}) {
+    return `
+      <div class="form-group full">
+        <label>Logo Sekolah</label>
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-alt);">
+          <img id="sch-logo-preview" src="${esc(s.logo_url || '')}" alt="Logo"
+               style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--border);background:#fff;${s.logo_url ? '' : 'display:none;'}" />
+          <div style="flex:1;min-width:200px;">
+            <input id="sch-logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <button type="button" id="btn-sch-upload-logo" class="btn btn-soft btn-sm">Unggah Logo (PNG/JPG/WEBP)</button>
+              <button type="button" id="btn-sch-clear-logo" class="btn btn-outline btn-sm">Hapus Logo</button>
+            </div>
+            <input id="sch-logo-url" name="logo_url" type="text" placeholder="Atau tempel URL logo (https://...)" value="${esc(s.logo_url || '')}" />
+          </div>
+        </div>
+      </div>
+      <div class="form-group full"><label>Nama Sekolah *</label><input name="nama" type="text" value="${esc(s.nama || '')}" required /></div>
+      <div class="form-group"><label>NPSN</label><input name="npsn" type="text" placeholder="Contoh: 20224105" value="${esc(s.npsn || '')}" /></div>
+      <div class="form-group"><label>Gugus Sekolah</label><input name="gugus_sekolah" type="text" placeholder="Contoh: Gugus I / Gugus Melati" value="${esc(s.gugus_sekolah || '')}" /></div>
+      <div class="form-group"><label>Jenjang Pendidikan</label><select name="jenjang">${renderSelectOptions(JENJANG_OPTS, s.jenjang)}</select></div>
+      <div class="form-group"><label>Status Sekolah</label><select name="status_sekolah">${renderSelectOptions(STATUS_OPTS, s.status_sekolah)}</select></div>
+      <div class="form-group"><label>Akreditasi</label><select name="akreditasi">${renderSelectOptions(AKREDITASI_OPTS, s.akreditasi)}</select></div>
+      <div class="form-group"><label>Yayasan / Penyelenggara</label><input name="yayasan" type="text" placeholder="Opsional (untuk swasta)" value="${esc(s.yayasan || '')}" /></div>
+      <div class="form-group"><label>Kepala Sekolah</label><input name="kepala_sekolah" type="text" value="${esc(s.kepala_sekolah || '')}" /></div>
+      <div class="form-group"><label>NIP Kepala Sekolah</label><input name="nip_kepala_sekolah" type="text" value="${esc(s.nip_kepala_sekolah || '')}" /></div>
+      <div class="form-group"><label>Telepon</label><input name="telepon" type="text" value="${esc(s.telepon || '')}" /></div>
+      <div class="form-group"><label>Email</label><input name="email" type="email" value="${esc(s.email || '')}" /></div>
+      <div class="form-group"><label>Website</label><input name="website" type="text" placeholder="https://sekolah.sch.id" value="${esc(s.website || '')}" /></div>
+      <div class="form-group"><label>Kecamatan</label><input name="kecamatan" type="text" value="${esc(s.kecamatan || '')}" /></div>
+      <div class="form-group"><label>Kabupaten / Kota</label><input name="kabupaten_kota" type="text" value="${esc(s.kabupaten_kota || '')}" /></div>
+      <div class="form-group"><label>Provinsi</label><input name="provinsi" type="text" value="${esc(s.provinsi || '')}" /></div>
+      <div class="form-group"><label>Jam Masuk</label><input name="jam_masuk" type="time" value="${esc(String(s.jam_masuk || '07:00').slice(0, 5))}" /></div>
+      <div class="form-group"><label>Jam Pulang</label><input name="jam_pulang" type="time" value="${esc(String(s.jam_pulang || '13:30').slice(0, 5))}" /></div>
+      <div class="form-group full"><label>Alamat Lengkap</label><textarea name="alamat">${esc(s.alamat || '')}</textarea></div>
+    `;
+  }
+
+  function bindSekolahLogoControls(container, onUploaded) {
+    const fileInput = container.querySelector('#sch-logo-file');
+    const urlInput = container.querySelector('#sch-logo-url');
+    const preview = container.querySelector('#sch-logo-preview');
+    const syncPreview = (url) => {
+      if (url) {
+        preview.src = url;
+        preview.style.display = 'block';
+      } else {
+        preview.removeAttribute('src');
+        preview.style.display = 'none';
+      }
+    };
+
+    container.querySelector('#btn-sch-upload-logo').onclick = () => fileInput.click();
+    container.querySelector('#btn-sch-clear-logo').onclick = () => {
+      urlInput.value = '';
+      fileInput.value = '';
+      syncPreview('');
+    };
+    urlInput.oninput = () => syncPreview(urlInput.value.trim());
+
+    fileInput.onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('logo', file);
+      try {
+        const up = await apiFetch('/sekolah/upload-logo', { method: 'POST', body: fd });
+        const url = up.data?.url || '';
+        urlInput.value = url;
+        syncPreview(url);
+        if (onUploaded) onUploaded(url);
+        toast('Logo berhasil diunggah', 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    };
+  }
+
+  // ====================================================================
   // PENGATURAN SEKOLAH
   // ====================================================================
   async function renderSekolahSettings(root) {
@@ -728,25 +822,10 @@ window.STA = window.STA || {};
     const s = res.data || {};
     root.innerHTML = `
       <div class="card">
-        <div class="card-header"><h3 class="card-title">Logo & Identitas Sekolah</h3></div>
-        <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap;">
-          <img id="set-logo-preview" src="${esc(s.logo_url || '')}" alt="Logo" style="width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--border);${s.logo_url ? '' : 'display:none;'}" />
-          <div>
-            <input id="set-logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
-            <button type="button" id="btn-upload-logo" class="btn btn-soft btn-sm">Unggah Logo Baru (PNG/JPG/WEBP)</button>
-            <div class="hint" style="margin-top:4px;">Logo otomatis tersimpan dan muncul di aplikasi & panel admin.</div>
-          </div>
-        </div>
+        <div class="card-header"><h3 class="card-title">Logo, Identitas & Atribut Sekolah</h3></div>
         <form id="set-info-form" class="form-stack">
           <div class="form-grid">
-            <div class="form-group"><label>Nama Sekolah *</label><input name="nama" type="text" value="${esc(s.nama || '')}" required /></div>
-            <div class="form-group"><label>Telepon</label><input name="telepon" type="text" value="${esc(s.telepon || '')}" /></div>
-            <div class="form-group"><label>Email</label><input name="email" type="email" value="${esc(s.email || '')}" /></div>
-            <div class="form-group"><label>Website</label><input name="website" type="text" value="${esc(s.website || '')}" /></div>
-            <div class="form-group"><label>Jam Masuk</label><input name="jam_masuk" type="time" value="${esc(String(s.jam_masuk || '07:00').slice(0, 5))}" /></div>
-            <div class="form-group"><label>Jam Pulang</label><input name="jam_pulang" type="time" value="${esc(String(s.jam_pulang || '13:30').slice(0, 5))}" /></div>
-            <div class="form-group full"><label>URL Logo</label><input id="set-logo-url" name="logo_url" type="text" value="${esc(s.logo_url || '')}" /></div>
-            <div class="form-group full"><label>Alamat</label><textarea name="alamat">${esc(s.alamat || '')}</textarea></div>
+            ${renderSekolahCoreFields(s)}
           </div>
           <div><button type="submit" class="btn btn-primary">Simpan Profil Sekolah</button></div>
         </form>
@@ -768,24 +847,7 @@ window.STA = window.STA || {};
       </div>
     `;
 
-    root.querySelector('#btn-upload-logo').onclick = () => root.querySelector('#set-logo-file').click();
-    root.querySelector('#set-logo-file').onchange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const fd = new FormData();
-      fd.append('logo', file);
-      try {
-        const up = await apiFetch('/sekolah/upload-logo', { method: 'POST', body: fd });
-        const url = up.data?.url || '';
-        root.querySelector('#set-logo-url').value = url;
-        const img = root.querySelector('#set-logo-preview');
-        img.src = url;
-        img.style.display = 'block';
-        toast('Logo berhasil diunggah. Klik "Simpan Profil Sekolah" untuk menerapkan.', 'success');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    };
+    bindSekolahLogoControls(root);
 
     root.querySelector('#set-info-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -842,18 +904,46 @@ window.STA = window.STA || {};
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nama Sekolah</th><th>Siswa</th><th>Guru</th><th>Kelas</th><th>Admin</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Sekolah</th><th>Atribut</th><th>Siswa</th><th>Guru</th><th>Kelas</th><th>Admin</th><th>Aksi</th></tr></thead>
             <tbody>
-              ${rows.length ? rows.map((s) => `
-                <tr>
-                  <td><strong>${esc(s.nama)}</strong><div class="hint">${esc(s.alamat || '')}</div></td>
-                  <td>${esc(s.jumlah_siswa)}</td>
-                  <td>${esc(s.jumlah_guru)}</td>
-                  <td>${esc(s.jumlah_kelas)}</td>
-                  <td>${esc(s.jumlah_admin)}</td>
-                  <td><button class="btn btn-danger-soft btn-sm" data-del-sch="${esc(s.id)}">Hapus</button></td>
-                </tr>
-              `).join('') : '<tr><td colspan="6" class="empty-state">Belum ada sekolah.</td></tr>'}
+              ${rows.length ? rows.map((s) => {
+                const metaParts = [
+                  s.npsn ? `NPSN: ${s.npsn}` : '',
+                  s.gugus_sekolah || '',
+                  s.jenjang || '',
+                  s.akreditasi ? `Akreditasi ${s.akreditasi}` : '',
+                ].filter(Boolean);
+                const logoHtml = s.logo_url
+                  ? `<img src="${esc(s.logo_url)}" alt="${esc(s.nama)}" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;" />`
+                  : `<div style="width:40px;height:40px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;">${esc((s.nama || 'S')[0].toUpperCase())}</div>`;
+                return `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        ${logoHtml}
+                        <div>
+                          <strong>${esc(s.nama)}</strong>
+                          <div class="hint">${esc(s.alamat || '-')}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div>${esc(metaParts.join(' • ') || '-')}</div>
+                      ${s.kepala_sekolah ? `<div class="hint">Kepsek: ${esc(s.kepala_sekolah)}</div>` : ''}
+                    </td>
+                    <td>${esc(s.jumlah_siswa)}</td>
+                    <td>${esc(s.jumlah_guru)}</td>
+                    <td>${esc(s.jumlah_kelas)}</td>
+                    <td>${esc(s.jumlah_admin)}</td>
+                    <td>
+                      <div class="row-actions">
+                        <button class="btn btn-outline btn-sm" data-edit-sch="${esc(s.id)}">Edit</button>
+                        <button class="btn btn-danger-soft btn-sm" data-del-sch="${esc(s.id)}">Hapus</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : '<tr><td colspan="7" class="empty-state">Belum ada sekolah.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -908,35 +998,77 @@ window.STA = window.STA || {};
       };
     }
 
-    root.querySelector('#btn-sa-add').onclick = () => {
+    function openSekolahModal(existing = null) {
+      const isEdit = Boolean(existing);
+      const s = existing || {};
       const wrap = document.createElement('form');
       wrap.className = 'form-stack';
       wrap.innerHTML = `
         <div class="form-grid">
-          <div class="form-group full"><label>Nama Sekolah *</label><input name="nama" type="text" required /></div>
-          <div class="form-group"><label>Username Admin Pertama *</label><input name="admin_username" type="text" required /></div>
-          <div class="form-group"><label>Password Admin *</label><input name="admin_password" type="password" required /></div>
-          <div class="form-group full"><label>Alamat</label><textarea name="alamat"></textarea></div>
+          ${renderSekolahCoreFields(s)}
+          <div class="form-group full" style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+            <strong>Lokasi & Radius Absensi GPS</strong>
+            <button type="button" id="sa-gps-now" class="btn btn-outline btn-sm">Ambil Lokasi Browser</button>
+          </div>
+          <div class="form-group"><label>Latitude</label><input id="sa-lat" name="latitude" type="text" value="${esc(s.latitude || '0')}" /></div>
+          <div class="form-group"><label>Longitude</label><input id="sa-lng" name="longitude" type="text" value="${esc(s.longitude || '0')}" /></div>
+          <div class="form-group"><label>Radius Maksimal (meter)</label><input name="radius_maksimal" type="number" value="${esc(s.radius_maksimal || 150)}" /></div>
+          ${!isEdit ? `
+            <div class="form-group full" style="margin-top:6px;"><strong>Akun Admin Sekolah Pertama</strong></div>
+            <div class="form-group full"><label>Nama Admin Sekolah</label><input name="admin_nama" type="text" placeholder="Opsional (default: Administrator Sekolah)" /></div>
+            <div class="form-group"><label>Username Admin Pertama *</label><input name="admin_username" type="text" required /></div>
+            <div class="form-group"><label>Password Admin *</label><input name="admin_password" type="password" minlength="6" required /></div>
+          ` : ''}
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="sa-cancel">Batal</button>
-          <button type="submit" class="btn btn-primary">Daftarkan Sekolah</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Simpan Perubahan' : 'Daftarkan Sekolah'}</button>
         </div>
       `;
+
+      bindSekolahLogoControls(wrap);
+      wrap.querySelector('#sa-gps-now').onclick = () => {
+        if (!navigator.geolocation) return toast('Browser tidak mendukung geolocation', 'error');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            wrap.querySelector('#sa-lat').value = pos.coords.latitude.toFixed(7);
+            wrap.querySelector('#sa-lng').value = pos.coords.longitude.toFixed(7);
+            toast('Koordinat GPS diambil', 'success');
+          },
+          (err) => toast(`Gagal mengambil lokasi: ${err.message}`, 'error')
+        );
+      };
       wrap.querySelector('#sa-cancel').onclick = closeModal;
       wrap.onsubmit = async (e) => {
         e.preventDefault();
+        const body = Object.fromEntries(new FormData(wrap).entries());
+        if (body.jam_masuk && body.jam_masuk.length === 5) body.jam_masuk += ':00';
+        if (body.jam_pulang && body.jam_pulang.length === 5) body.jam_pulang += ':00';
         try {
-          await apiFetch('/sekolah', { method: 'POST', body: Object.fromEntries(new FormData(wrap).entries()) });
-          toast('Sekolah berhasil didaftarkan', 'success');
+          if (isEdit) {
+            await apiFetch(`/sekolah/${s.id}`, { method: 'PUT', body });
+            toast('Data sekolah diperbarui', 'success');
+          } else {
+            await apiFetch('/sekolah', { method: 'POST', body });
+            toast('Sekolah berhasil didaftarkan', 'success');
+          }
           closeModal();
           renderSuperadminSekolah(root);
         } catch (err) {
           toast(err.message, 'error');
         }
       };
-      openModal('Daftarkan Sekolah Baru', wrap);
-    };
+      openModal(isEdit ? `Edit Sekolah — ${s.nama}` : 'Daftarkan Sekolah Baru', wrap);
+    }
+
+    root.querySelector('#btn-sa-add').onclick = () => openSekolahModal(null);
+
+    root.querySelectorAll('[data-edit-sch]').forEach((b) => {
+      b.onclick = () => {
+        const s = rows.find((x) => x.id === b.dataset.editSch);
+        if (s) openSekolahModal(s);
+      };
+    });
 
     root.querySelectorAll('[data-del-sch]').forEach((b) => {
       b.onclick = async () => {

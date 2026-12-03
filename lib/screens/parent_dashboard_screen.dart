@@ -15,6 +15,7 @@ import 'parent/parent_tugas_screen.dart';
 import 'parent/parent_edit_profile_screen.dart';
 import '../config/api_config.dart';
 import '../widgets/responsive_layout.dart';
+import '../widgets/school_logo_avatar.dart';
 
 class ParentDashboardScreen extends StatefulWidget {
   const ParentDashboardScreen({Key? key}) : super(key: key);
@@ -55,6 +56,9 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SchoolProvider>().loadSchoolProfile(forceReload: true);
+    });
     _loadDashboardData();
   }
 
@@ -222,30 +226,40 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF1A2B1C),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.school, color: Colors.white, size: 14),
-                                          const SizedBox(width: 6),
-                                          Consumer<SchoolProvider>(
-                                            builder: (context, schoolProvider, child) {
-                                              return Text(
-                                                schoolProvider.namaSekolah,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
+                                    Expanded(
+                                      child: Consumer<SchoolProvider>(
+                                        builder: (context, schoolProvider, child) {
+                                          return Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SchoolLogoAvatar(
+                                                logoUrl: schoolProvider.logoUrl,
+                                                size: 30,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Flexible(
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF1A2B1C),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child: Text(
+                                                    schoolProvider.namaSekolah.isNotEmpty
+                                                        ? schoolProvider.namaSekolah
+                                                        : 'Portal Orang Tua',
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w600,
+                                                    ),
+                                                  ),
                                                 ),
-                                              );
-                                            },
-                                          ),
-                                        ],
+                                              ),
+                                            ],
+                                          );
+                                        },
                                       ),
                                     ),
                                     Row(

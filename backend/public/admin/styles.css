@@ -712,7 +712,7 @@ tbody tr:hover {
   border-radius: 16px;
   border: 1px solid var(--border);
   width: 100%;
-  max-width: 680px;
+  max-width: 780px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;

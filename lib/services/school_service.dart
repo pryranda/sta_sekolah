@@ -1,21 +1,33 @@
-import 'package:http/http.dart' as http;
 import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/api_config.dart';
 import 'api_service.dart';
 
 class SchoolService {
   static String get baseUrl => ApiService.baseUrl;
+
+  /// Mengubah path relatif (`/uploads/logo/...`) menjadi URL absolut.
+  static String normalizeLogoUrl(dynamic raw) {
+    final val = (raw ?? '').toString().trim();
+    if (val.isEmpty) return '';
+    if (val.startsWith('http://') || val.startsWith('https://')) return val;
+    if (val.startsWith('/')) return '$kApiHost$val';
+    return '$kApiHost/$val';
+  }
 
   static Future<Map<String, dynamic>?> getSchoolInfo() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
       final userJson = prefs.getString('user');
-      final user = userJson != null ? jsonDecode(userJson) as Map<String, dynamic> : {};
-      final sekolahId = user['sekolah_id'] ?? '';
+      final user =
+          userJson != null ? jsonDecode(userJson) as Map<String, dynamic> : {};
+      final sekolahId = (user['sekolah_id'] ?? '').toString().trim();
 
       if (sekolahId.isEmpty) {
-        print('sekolah_id tidak ditemukan di SharedPreferences');
         return null;
       }
 
@@ -29,14 +41,14 @@ class SchoolService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (data['success'] && data['data'] != null) {
-          return data['data'];
+        if (data['success'] == true && data['data'] is Map) {
+          final schoolMap = Map<String, dynamic>.from(data['data'] as Map);
+          schoolMap['logo_url'] = normalizeLogoUrl(schoolMap['logo_url']);
+          return schoolMap;
         }
-      } else {
-        print('Error response: ${response.statusCode} - ${response.body}');
       }
     } catch (e) {
-      print('Error fetching school info: $e');
+      // Fallback ditangani oleh SchoolProvider via cache.
     }
     return null;
   }
@@ -51,8 +63,10 @@ class SchoolService {
     final schoolInfo = prefs.getString('school_info');
     if (schoolInfo != null) {
       try {
-        return jsonDecode(schoolInfo) as Map<String, dynamic>;
-      } catch (e) {
+        final map = jsonDecode(schoolInfo) as Map<String, dynamic>;
+        map['logo_url'] = normalizeLogoUrl(map['logo_url']);
+        return map;
+      } catch (_) {
         return null;
       }
     }

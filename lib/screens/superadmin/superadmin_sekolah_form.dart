@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../widgets/responsive_layout.dart';
+import '../../widgets/school_attributes_fields.dart';
 import '../../widgets/school_logo_picker.dart';
 
 class SuperadminSekolahForm extends StatefulWidget {
@@ -37,6 +38,7 @@ class _SuperadminSekolahFormState extends State<SuperadminSekolahForm> {
   late final TextEditingController _latitude;
   late final TextEditingController _longitude;
   late final TextEditingController _radius;
+  final _attrs = SchoolAttributesController();
 
   Uint8List? _pickedLogoBytes;
   String? _pickedLogoName;
@@ -63,6 +65,7 @@ class _SuperadminSekolahFormState extends State<SuperadminSekolahForm> {
     _latitude = TextEditingController(text: s?['latitude']?.toString() ?? '');
     _longitude = TextEditingController(text: s?['longitude']?.toString() ?? '');
     _radius = TextEditingController(text: s?['radius_maksimal']?.toString() ?? '150');
+    _attrs.loadFrom(s);
   }
 
   String _normalizeTime(dynamic value, String fallback) {
@@ -104,6 +107,7 @@ class _SuperadminSekolahFormState extends State<SuperadminSekolahForm> {
     ]) {
       c.dispose();
     }
+    _attrs.dispose();
     super.dispose();
   }
 
@@ -149,6 +153,7 @@ class _SuperadminSekolahFormState extends State<SuperadminSekolahForm> {
       'latitude': double.tryParse(_latitude.text.trim()) ?? 0,
       'longitude': double.tryParse(_longitude.text.trim()) ?? 0,
       'radius_maksimal': int.tryParse(_radius.text.trim()) ?? 150,
+      ..._attrs.toPayload(),
     };
 
     Map<String, dynamic> result;
@@ -221,6 +226,13 @@ class _SuperadminSekolahFormState extends State<SuperadminSekolahForm> {
                 _field(_telepon, 'Telepon', Icons.phone, tipe: TextInputType.phone),
                 _field(_email, 'Email', Icons.mail, tipe: TextInputType.emailAddress),
                 _field(_website, 'Website', Icons.language),
+
+                const SizedBox(height: 18),
+                _seksi('Atribut & Wilayah Sekolah'),
+                SchoolAttributesFields(
+                  controller: _attrs,
+                  onChanged: () => setState(() {}),
+                ),
 
                 const SizedBox(height: 18),
                 _seksi('Jam Operasional'),

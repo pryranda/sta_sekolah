@@ -14,11 +14,73 @@ const router = express.Router();
 
 const onlySuperadmin = requireRole('superadmin');
 
+const STRING_ATTRS = [
+  'nama', 'npsn', 'gugus_sekolah', 'jenjang', 'status_sekolah', 'akreditasi',
+  'yayasan', 'kepala_sekolah', 'nip_kepala_sekolah',
+  'alamat', 'kecamatan', 'kabupaten_kota', 'provinsi',
+  'telepon', 'email', 'website', 'logo_url',
+  'jam_masuk', 'jam_pulang',
+];
+
+let _schemaReadyPromise = null;
+
+/**
+ * Memastikan kolom atribut sekolah (NPSN, gugus_sekolah, jenjang, akreditasi,
+ * kepala sekolah, wilayah) tersedia di tabel `sekolah`.
+ */
+async function ensureSekolahAttributesSchema() {
+  if (_schemaReadyPromise) return _schemaReadyPromise;
+
+  _schemaReadyPromise = (async () => {
+    const cols = await query(
+      `SELECT COLUMN_NAME
+         FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sekolah'`
+    );
+    const existing = new Set(cols.map((c) => c.COLUMN_NAME));
+    const specs = [
+      ['npsn', 'VARCHAR(20) DEFAULT NULL'],
+      ['gugus_sekolah', 'VARCHAR(100) DEFAULT NULL'],
+      ['jenjang', 'VARCHAR(30) DEFAULT NULL'],
+      ['status_sekolah', 'VARCHAR(20) DEFAULT NULL'],
+      ['akreditasi', 'VARCHAR(15) DEFAULT NULL'],
+      ['yayasan', 'VARCHAR(150) DEFAULT NULL'],
+      ['kepala_sekolah', 'VARCHAR(150) DEFAULT NULL'],
+      ['nip_kepala_sekolah', 'VARCHAR(40) DEFAULT NULL'],
+      ['kecamatan', 'VARCHAR(100) DEFAULT NULL'],
+      ['kabupaten_kota', 'VARCHAR(100) DEFAULT NULL'],
+      ['provinsi', 'VARCHAR(100) DEFAULT NULL'],
+    ];
+    const missing = specs.filter(([name]) => !existing.has(name));
+    if (missing.length) {
+      await query(
+        `ALTER TABLE sekolah ${missing.map(([n, d]) => `ADD COLUMN ${n} ${d}`).join(', ')}`
+      );
+    }
+  })().catch((err) => {
+    _schemaReadyPromise = null;
+    throw err;
+  });
+
+  return _schemaReadyPromise;
+}
+
 function mapSekolah(row) {
   return {
     id: row.id,
     nama: row.nama || '',
+    npsn: row.npsn || '',
+    gugus_sekolah: row.gugus_sekolah || '',
+    jenjang: row.jenjang || '',
+    status_sekolah: row.status_sekolah || '',
+    akreditasi: row.akreditasi || '',
+    yayasan: row.yayasan || '',
+    kepala_sekolah: row.kepala_sekolah || '',
+    nip_kepala_sekolah: row.nip_kepala_sekolah || '',
     alamat: row.alamat || '',
+    kecamatan: row.kecamatan || '',
+    kabupaten_kota: row.kabupaten_kota || '',
+    provinsi: row.provinsi || '',
     telepon: row.telepon || '',
     email: row.email || '',
     website: row.website || '',
@@ -36,6 +98,7 @@ function mapSekolah(row) {
 // Publik (dipanggil sebelum login). Harus didefinisikan sebelum '/:id'.
 // ====================================================================
 router.get('/info', asyncHandler(async (req, res) => {
+  await ensureSekolahAttributesSchema();
   const sekolahId = (req.query.sekolah_id || '').trim();
 
   if (sekolahId) {
@@ -44,9 +107,6 @@ router.get('/info', asyncHandler(async (req, res) => {
     return ok(res, mapSekolah(row), 'Data sekolah berhasil dimuat');
   }
 
-  // Tanpa sekolah_id: hanya boleh menebak bila memang baru ada satu sekolah.
-  // Begitu sistem dipakai banyak sekolah, menebak justru menampilkan sekolah
-  // yang salah, jadi pemanggil wajib menyebut sekolah_id.
   const rows = await query(`SELECT * FROM sekolah ORDER BY created_at ASC LIMIT 2`);
   if (!rows.length) return fail(res, 'Data sekolah belum tersedia', 404);
   if (rows.length > 1) {
@@ -61,8 +121,8 @@ router.get('/info', asyncHandler(async (req, res) => {
 // ====================================================================
 router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'),
   asyncHandler(async (req, res) => {
+    await ensureSekolahAttributesSchema();
     const b = req.body || {};
-    // Admin sekolah terkunci pada sekolahnya; hanya superadmin boleh menyebut lain.
     const sekolahId = req.user.role === 'superadmin' && b.sekolah_id
       ? b.sekolah_id
       : req.user.sekolah_id;
@@ -91,6 +151,7 @@ router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'),
 // ====================================================================
 router.put('/info', authenticate, requireRole('admin', 'superadmin'),
   asyncHandler(async (req, res) => {
+    await ensureSekolahAttributesSchema();
     const b = req.body || {};
     const sekolahId = req.user.role === 'superadmin' && b.sekolah_id
       ? b.sekolah_id
@@ -100,9 +161,11 @@ router.put('/info', authenticate, requireRole('admin', 'superadmin'),
     if (!row) return;
 
     const sets = []; const vals = [];
-    for (const f of ['nama', 'alamat', 'telepon', 'email', 'website', 'logo_url',
-                     'jam_masuk', 'jam_pulang']) {
-      if (b[f] !== undefined) { sets.push(`${f} = ?`); vals.push(b[f] || null); }
+    for (const f of STRING_ATTRS) {
+      if (b[f] !== undefined) {
+        sets.push(`${f} = ?`);
+        vals.push(b[f] ? String(b[f]).trim() : null);
+      }
     }
     if (!sets.length) return fail(res, 'Tidak ada data yang diubah', 400);
 
@@ -142,6 +205,7 @@ router.post('/upload-logo',
 
 /** GET /api/sekolah — daftar seluruh sekolah beserta ringkasan isinya. */
 router.get('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureSekolahAttributesSchema();
   const rows = await query(
     `SELECT s.*,
             (SELECT COUNT(*) FROM siswa x WHERE x.sekolah_id = s.id AND x.status = 'aktif') AS jumlah_siswa,
@@ -166,11 +230,9 @@ router.get('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
 
 /**
  * POST /api/sekolah — daftarkan sekolah baru sekaligus akun admin pertamanya.
- * body: { nama, alamat?, telepon?, email?, website?, logo_url?,
- *         latitude?, longitude?, radius_maksimal?, jam_masuk?, jam_pulang?,
- *         admin_username, admin_password, admin_nama? }
  */
 router.post('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureSekolahAttributesSchema();
   const b = req.body || {};
 
   if (!b.nama || !String(b.nama).trim()) return fail(res, 'Nama sekolah wajib diisi', 400);
@@ -189,23 +251,34 @@ router.post('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => 
   const sekolahId = uuid();
   const userId = uuid();
   const hash = await bcrypt.hash(adminPassword, 10);
+  const cleanStr = (v) => (v && String(v).trim() ? String(v).trim() : null);
 
   await withTransaction(async (conn) => {
     await conn.execute(
       `INSERT INTO sekolah
-         (id, nama, alamat, telepon, email, website, logo_url,
+         (id, nama, npsn, gugus_sekolah, jenjang, status_sekolah, akreditasi,
+          yayasan, kepala_sekolah, nip_kepala_sekolah,
+          alamat, kecamatan, kabupaten_kota, provinsi,
+          telepon, email, website, logo_url,
           latitude, longitude, radius_maksimal, jam_masuk, jam_pulang)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [sekolahId, String(b.nama).trim(), b.alamat || null, b.telepon || null,
-       b.email || null, b.website || null, b.logo_url || null,
-       toNum(b.latitude), toNum(b.longitude), toNum(b.radius_maksimal, 150),
-       b.jam_masuk || '07:00:00', b.jam_pulang || '13:30:00']
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [
+        sekolahId, String(b.nama).trim(),
+        cleanStr(b.npsn), cleanStr(b.gugus_sekolah), cleanStr(b.jenjang),
+        cleanStr(b.status_sekolah), cleanStr(b.akreditasi), cleanStr(b.yayasan),
+        cleanStr(b.kepala_sekolah), cleanStr(b.nip_kepala_sekolah),
+        cleanStr(b.alamat), cleanStr(b.kecamatan), cleanStr(b.kabupaten_kota),
+        cleanStr(b.provinsi), cleanStr(b.telepon), cleanStr(b.email),
+        cleanStr(b.website), cleanStr(b.logo_url),
+        toNum(b.latitude), toNum(b.longitude), toNum(b.radius_maksimal, 150),
+        cleanStr(b.jam_masuk) || '07:00:00', cleanStr(b.jam_pulang) || '13:30:00',
+      ]
     );
     await conn.execute(
       `INSERT INTO users (id, sekolah_id, username, password, role, role_name, nama, email, jabatan)
        VALUES (?,?,?,?, 'admin', 'Administrator', ?, ?, 'kepala_sekolah')`,
       [userId, sekolahId, adminUsername, hash,
-       b.admin_nama || `Administrator ${String(b.nama).trim()}`, b.email || null]
+       cleanStr(b.admin_nama) || `Administrator ${String(b.nama).trim()}`, cleanStr(b.email)]
     );
   });
 
@@ -218,6 +291,7 @@ router.post('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => 
 
 /** GET /api/sekolah/:id */
 router.get('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureSekolahAttributesSchema();
   const row = await queryOne(`SELECT * FROM sekolah WHERE id = ?`, [req.params.id]);
   if (!row) return fail(res, 'Sekolah tidak ditemukan', 404);
 
@@ -232,14 +306,17 @@ router.get('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) =
 
 /** PUT /api/sekolah/:id */
 router.put('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureSekolahAttributesSchema();
   const b = req.body || {};
   const row = await queryOne(`SELECT * FROM sekolah WHERE id = ?`, [req.params.id]);
   if (!row) return fail(res, 'Sekolah tidak ditemukan', 404);
 
   const sets = []; const vals = [];
-  for (const f of ['nama', 'alamat', 'telepon', 'email', 'website', 'logo_url',
-                   'jam_masuk', 'jam_pulang']) {
-    if (b[f] !== undefined) { sets.push(`${f} = ?`); vals.push(b[f] || null); }
+  for (const f of STRING_ATTRS) {
+    if (b[f] !== undefined) {
+      sets.push(`${f} = ?`);
+      vals.push(b[f] ? String(b[f]).trim() : null);
+    }
   }
   for (const f of ['latitude', 'longitude', 'radius_maksimal']) {
     if (b[f] !== undefined) { sets.push(`${f} = ?`); vals.push(toNum(b[f])); }
@@ -255,8 +332,6 @@ router.put('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) =
 
 /**
  * DELETE /api/sekolah/:id
- * Menghapus sekolah ikut menghapus SELURUH datanya (ON DELETE CASCADE),
- * jadi harus dikonfirmasi lewat body { konfirmasi: "<nama sekolah>" }.
  */
 router.delete('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
   const row = await queryOne(`SELECT * FROM sekolah WHERE id = ?`, [req.params.id]);

@@ -66,6 +66,17 @@ async function buildUserPayload(user) {
     base.user_id = user.id;
   }
 
+  if (user.sekolah_id) {
+    const sch = await queryOne(
+      `SELECT nama, logo_url FROM sekolah WHERE id = ? LIMIT 1`,
+      [user.sekolah_id]
+    );
+    if (sch) {
+      base.sekolah_nama = sch.nama || '';
+      base.sekolah_logo = sch.logo_url || '';
+    }
+  }
+
   return base;
 }
 

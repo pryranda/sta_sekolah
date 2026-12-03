@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import '../../providers/school_provider.dart';
 import '../../services/api_service.dart';
 import '../login_screen.dart';
 import 'teacher_jadwal_screen.dart';
@@ -9,6 +11,7 @@ import 'teacher_input_nilai_screen.dart';
 import 'teacher_tugas_screen.dart';
 import 'teacher_self_absensi_screen.dart';
 import '../../widgets/responsive_layout.dart';
+import '../../widgets/school_logo_avatar.dart';
 
 class TeacherDashboardScreen extends StatefulWidget {
   const TeacherDashboardScreen({super.key});
@@ -26,6 +29,9 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<SchoolProvider>().loadSchoolProfile(forceReload: true);
+    });
     _loadData();
   }
 
@@ -165,29 +171,44 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                                     Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF1A2B1C),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: const Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.school, color: Colors.white, size: 14),
-                                              SizedBox(width: 6),
-                                              Text(
-                                                'Portal Guru',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
+                                        Expanded(
+                                          child: Consumer<SchoolProvider>(
+                                            builder: (context, schoolProvider, _) {
+                                              final namaSekolah = schoolProvider.namaSekolah;
+                                              return Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  SchoolLogoAvatar(
+                                                    logoUrl: schoolProvider.logoUrl,
+                                                    size: 30,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 6,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(0xFF1A2B1C),
+                                                        borderRadius: BorderRadius.circular(20),
+                                                      ),
+                                                      child: Text(
+                                                        namaSekolah.isNotEmpty
+                                                            ? namaSekolah
+                                                            : 'Portal Guru',
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: const TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 12,
+                                                          fontWeight: FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              );
+                                            },
                                           ),
                                         ),
                                         IconButton(

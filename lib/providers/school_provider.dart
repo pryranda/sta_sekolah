@@ -2,10 +2,20 @@ import 'package:flutter/foundation.dart';
 import '../services/school_service.dart';
 
 class SchoolProvider with ChangeNotifier {
-  // Semua default kosong (tidak ada hardcode)
   String _idSekolah = '';
   String _namaSekolah = '';
+  String _npsn = '';
+  String _gugusSekolah = '';
+  String _jenjang = '';
+  String _statusSekolah = '';
+  String _akreditasi = '';
+  String _yayasan = '';
+  String _kepalaSekolah = '';
+  String _nipKepalaSekolah = '';
   String _alamatSekolah = '';
+  String _kecamatan = '';
+  String _kabupatenKota = '';
+  String _provinsi = '';
   String _teleponSekolah = '';
   String _emailSekolah = '';
   String _websiteSekolah = '';
@@ -22,7 +32,18 @@ class SchoolProvider with ChangeNotifier {
   // Getters
   String get idSekolah => _idSekolah;
   String get namaSekolah => _namaSekolah;
+  String get npsn => _npsn;
+  String get gugusSekolah => _gugusSekolah;
+  String get jenjang => _jenjang;
+  String get statusSekolah => _statusSekolah;
+  String get akreditasi => _akreditasi;
+  String get yayasan => _yayasan;
+  String get kepalaSekolah => _kepalaSekolah;
+  String get nipKepalaSekolah => _nipKepalaSekolah;
   String get alamatSekolah => _alamatSekolah;
+  String get kecamatan => _kecamatan;
+  String get kabupatenKota => _kabupatenKota;
+  String get provinsi => _provinsi;
   String get teleponSekolah => _teleponSekolah;
   String get emailSekolah => _emailSekolah;
   String get websiteSekolah => _websiteSekolah;
@@ -38,7 +59,18 @@ class SchoolProvider with ChangeNotifier {
   Future<void> reset() async {
     _idSekolah = '';
     _namaSekolah = '';
+    _npsn = '';
+    _gugusSekolah = '';
+    _jenjang = '';
+    _statusSekolah = '';
+    _akreditasi = '';
+    _yayasan = '';
+    _kepalaSekolah = '';
+    _nipKepalaSekolah = '';
     _alamatSekolah = '';
+    _kecamatan = '';
+    _kabupatenKota = '';
+    _provinsi = '';
     _teleponSekolah = '';
     _emailSekolah = '';
     _websiteSekolah = '';
@@ -77,7 +109,7 @@ class SchoolProvider with ChangeNotifier {
         await SchoolService.clearCache();
       }
     } catch (e) {
-      print('Error loading school data: $e');
+      debugPrint('Error loading school data: $e');
       final cachedData = await SchoolService.getCachedSchoolInfo();
       if (cachedData != null) {
         _updateFromData(cachedData);
@@ -90,16 +122,28 @@ class SchoolProvider with ChangeNotifier {
   }
 
   void _updateFromData(Map<String, dynamic> data) {
-    _idSekolah = data['id'] ?? '';
-    _namaSekolah = data['nama'] ?? '';
-    _alamatSekolah = data['alamat'] ?? '';
-    _teleponSekolah = data['telepon'] ?? '';
-    _emailSekolah = data['email'] ?? '';
-    _websiteSekolah = data['website'] ?? '';
-    _logoUrl = data['logo_url'] ?? '';
+    _idSekolah = (data['id'] ?? '').toString();
+    _namaSekolah = (data['nama'] ?? '').toString();
+    _npsn = (data['npsn'] ?? '').toString();
+    _gugusSekolah = (data['gugus_sekolah'] ?? '').toString();
+    _jenjang = (data['jenjang'] ?? '').toString();
+    _statusSekolah = (data['status_sekolah'] ?? '').toString();
+    _akreditasi = (data['akreditasi'] ?? '').toString();
+    _yayasan = (data['yayasan'] ?? '').toString();
+    _kepalaSekolah = (data['kepala_sekolah'] ?? '').toString();
+    _nipKepalaSekolah = (data['nip_kepala_sekolah'] ?? '').toString();
+    _alamatSekolah = (data['alamat'] ?? '').toString();
+    _kecamatan = (data['kecamatan'] ?? '').toString();
+    _kabupatenKota = (data['kabupaten_kota'] ?? '').toString();
+    _provinsi = (data['provinsi'] ?? '').toString();
+    _teleponSekolah = (data['telepon'] ?? '').toString();
+    _emailSekolah = (data['email'] ?? '').toString();
+    _websiteSekolah = (data['website'] ?? '').toString();
+    _logoUrl = SchoolService.normalizeLogoUrl(data['logo_url']);
     _latitude = double.tryParse(data['latitude']?.toString() ?? '') ?? 0.0;
     _longitude = double.tryParse(data['longitude']?.toString() ?? '') ?? 0.0;
-    _radiusMaksimal = double.tryParse(data['radius_maksimal']?.toString() ?? '') ?? 0.0;
+    _radiusMaksimal =
+        double.tryParse(data['radius_maksimal']?.toString() ?? '') ?? 0.0;
     _jamMasuk = data['jam_masuk']?.toString() ?? '';
     _jamPulang = data['jam_pulang']?.toString() ?? '';
   }

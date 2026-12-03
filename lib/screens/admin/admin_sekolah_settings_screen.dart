@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/school_provider.dart';
 import '../../services/api_service.dart';
 import '../../widgets/responsive_layout.dart';
+import '../../widgets/school_attributes_fields.dart';
 import '../../widgets/school_logo_picker.dart';
 
 /// Form Pengaturan Sekolah untuk Admin Sekolah:
@@ -39,6 +40,7 @@ class _AdminSekolahSettingsScreenState extends State<AdminSekolahSettingsScreen>
   final _latitudeController = TextEditingController(text: '0');
   final _longitudeController = TextEditingController(text: '0');
   final _radiusController = TextEditingController(text: '150');
+  final _attrs = SchoolAttributesController();
 
   Uint8List? _pickedLogoBytes;
   String? _pickedLogoName;
@@ -66,6 +68,7 @@ class _AdminSekolahSettingsScreenState extends State<AdminSekolahSettingsScreen>
     ]) {
       c.dispose();
     }
+    _attrs.dispose();
     super.dispose();
   }
 
@@ -100,6 +103,7 @@ class _AdminSekolahSettingsScreenState extends State<AdminSekolahSettingsScreen>
         _latitudeController.text = (data['latitude'] ?? '0').toString();
         _longitudeController.text = (data['longitude'] ?? '0').toString();
         _radiusController.text = (data['radius_maksimal'] ?? '150').toString();
+        _attrs.loadFrom(data);
 
         setState(() => _isLoading = false);
       } else {
@@ -237,6 +241,7 @@ class _AdminSekolahSettingsScreenState extends State<AdminSekolahSettingsScreen>
         'logo_url': logoUrl,
         'jam_masuk': _normalizeTime(_jamMasukController.text, '07:00:00'),
         'jam_pulang': _normalizeTime(_jamPulangController.text, '13:30:00'),
+        ..._attrs.toPayload(),
       };
       if (_sekolahId.isNotEmpty) {
         infoPayload['sekolah_id'] = _sekolahId;
@@ -436,6 +441,13 @@ class _AdminSekolahSettingsScreenState extends State<AdminSekolahSettingsScreen>
                                 ],
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 22),
+                          _sectionTitle('Atribut & Wilayah Sekolah', Icons.hub_outlined),
+                          const SizedBox(height: 10),
+                          SchoolAttributesFields(
+                            controller: _attrs,
+                            onChanged: () => setState(() {}),
                           ),
                           const SizedBox(height: 22),
 

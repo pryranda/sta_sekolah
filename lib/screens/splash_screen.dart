@@ -120,10 +120,13 @@ class _SplashScreenState extends State<SplashScreen>
       if (profileRes['success'] == true && profileRes['data'] is Map) {
         final userMap = Map<String, dynamic>.from(profileRes['data'] as Map);
         await prefs.setString('user', jsonEncode(userMap));
-        if (mounted) {
-          context.read<SchoolProvider>().loadSchoolData();
+        final role = (userMap['role'] ?? '').toString().toLowerCase();
+        if (mounted && role != 'superadmin') {
+          await context
+              .read<SchoolProvider>()
+              .loadSchoolProfile(forceReload: true);
         }
-        return _screenForRole((userMap['role'] ?? '').toString());
+        return _screenForRole(role);
       }
 
       await ApiService.logout();

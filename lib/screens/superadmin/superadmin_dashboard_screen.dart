@@ -11,7 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../login_screen.dart';
 import 'superadmin_sekolah_form.dart';
+import '../../services/school_service.dart';
 import '../../widgets/responsive_layout.dart';
+import '../../widgets/school_logo_avatar.dart';
 
 class SuperadminDashboardScreen extends StatefulWidget {
   const SuperadminDashboardScreen({Key? key}) : super(key: key);
@@ -380,7 +382,15 @@ class _SuperadminDashboardScreenState extends State<SuperadminDashboardScreen> {
   Widget _kartuSekolah(Map<String, dynamic> s) {
     final nama = (s['nama'] ?? '-').toString();
     final alamat = (s['alamat'] ?? '').toString();
-    final inisial = nama.isNotEmpty ? nama.trim()[0].toUpperCase() : '?';
+    final logoUrl = SchoolService.normalizeLogoUrl(s['logo_url']);
+    final meta = [
+      if ((s['npsn'] ?? '').toString().isNotEmpty) 'NPSN ${s['npsn']}',
+      if ((s['gugus_sekolah'] ?? '').toString().isNotEmpty)
+        s['gugus_sekolah'].toString(),
+      if ((s['jenjang'] ?? '').toString().isNotEmpty) s['jenjang'].toString(),
+      if ((s['akreditasi'] ?? '').toString().isNotEmpty)
+        'Akred. ${s['akreditasi']}',
+    ].join(' • ');
 
     return Container(
       decoration: BoxDecoration(
@@ -396,11 +406,10 @@ class _SuperadminDashboardScreenState extends State<SuperadminDashboardScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  backgroundColor: primary.withOpacity(0.12),
-                  child: Text(inisial,
-                      style: const TextStyle(
-                          color: primary, fontWeight: FontWeight.bold)),
+                SchoolLogoAvatar(
+                  logoUrl: logoUrl,
+                  size: 44,
+                  borderRadius: 10,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -410,6 +419,16 @@ class _SuperadminDashboardScreenState extends State<SuperadminDashboardScreen> {
                       Text(nama,
                           style: const TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 15)),
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11.5,
+                                color: primary,
+                                fontWeight: FontWeight.w600)),
+                      ],
                       if (alamat.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(alamat,
