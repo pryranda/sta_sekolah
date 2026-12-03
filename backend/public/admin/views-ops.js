@@ -740,16 +740,17 @@ window.STA = window.STA || {};
     return `
       <div class="form-group full">
         <label>Logo Sekolah</label>
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-alt);">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-alt);">
           <img id="sch-logo-preview" src="${esc(s.logo_url || '')}" alt="Logo"
-               style="width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--border);background:#fff;${s.logo_url ? '' : 'display:none;'}" />
+               style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:1px solid var(--border);background:#fff;${s.logo_url ? '' : 'display:none;'}" />
           <div style="flex:1;min-width:200px;">
             <input id="sch-logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            <input id="sch-logo-url" name="logo_url" type="hidden" value="${esc(s.logo_url || '')}" />
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-              <button type="button" id="btn-sch-upload-logo" class="btn btn-soft btn-sm">Unggah Logo (PNG/JPG/WEBP)</button>
-              <button type="button" id="btn-sch-clear-logo" class="btn btn-outline btn-sm">Hapus Logo</button>
+              <button type="button" id="btn-sch-upload-logo" class="btn btn-soft btn-sm">${s.logo_url ? 'Ganti Logo (PNG/JPG/WEBP)' : 'Unggah Logo (PNG/JPG/WEBP)'}</button>
+              <button type="button" id="btn-sch-clear-logo" class="btn btn-outline btn-sm" style="${s.logo_url ? '' : 'display:none;'}">Hapus Logo</button>
             </div>
-            <input id="sch-logo-url" name="logo_url" type="text" placeholder="Atau tempel URL logo (https://...)" value="${esc(s.logo_url || '')}" />
+            <div id="sch-logo-status" class="hint">${s.logo_url ? 'Logo aktif. Klik Simpan untuk menerapkan perubahan jika baru diunggah.' : 'Format PNG, JPG, atau WEBP (maks. 10 MB).'}</div>
           </div>
         </div>
       </div>
@@ -778,23 +779,32 @@ window.STA = window.STA || {};
     const fileInput = container.querySelector('#sch-logo-file');
     const urlInput = container.querySelector('#sch-logo-url');
     const preview = container.querySelector('#sch-logo-preview');
+    const uploadBtn = container.querySelector('#btn-sch-upload-logo');
+    const clearBtn = container.querySelector('#btn-sch-clear-logo');
+    const statusEl = container.querySelector('#sch-logo-status');
+
     const syncPreview = (url) => {
       if (url) {
         preview.src = url;
         preview.style.display = 'block';
+        clearBtn.style.display = '';
+        uploadBtn.textContent = 'Ganti Logo (PNG/JPG/WEBP)';
+        if (statusEl) statusEl.textContent = 'Logo siap. Klik Simpan untuk menyimpan perubahan profil sekolah.';
       } else {
         preview.removeAttribute('src');
         preview.style.display = 'none';
+        clearBtn.style.display = 'none';
+        uploadBtn.textContent = 'Unggah Logo (PNG/JPG/WEBP)';
+        if (statusEl) statusEl.textContent = 'Format PNG, JPG, atau WEBP (maks. 10 MB).';
       }
     };
 
-    container.querySelector('#btn-sch-upload-logo').onclick = () => fileInput.click();
-    container.querySelector('#btn-sch-clear-logo').onclick = () => {
+    uploadBtn.onclick = () => fileInput.click();
+    clearBtn.onclick = () => {
       urlInput.value = '';
       fileInput.value = '';
       syncPreview('');
     };
-    urlInput.oninput = () => syncPreview(urlInput.value.trim());
 
     fileInput.onchange = async (e) => {
       const file = e.target.files?.[0];

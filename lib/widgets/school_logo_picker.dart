@@ -77,9 +77,9 @@ class SchoolLogoPicker extends StatelessWidget {
                   width: 88,
                   height: 88,
                   decoration: BoxDecoration(
-                    color: accentColor.withOpacity(0.08),
+                    color: accentColor.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: accentColor.withOpacity(0.28)),
+                    border: Border.all(color: accentColor.withValues(alpha: 0.28)),
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(17),
@@ -101,8 +101,7 @@ class SchoolLogoPicker extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Format PNG, JPG, atau WEBP (maks. 10 MB). '
-                      'Upload file atau tempel URL gambar langsung.',
+                      'Format PNG, JPG, atau WEBP (maks. 10 MB).',
                       style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                     ),
                     const SizedBox(height: 12),
@@ -157,16 +156,6 @@ class SchoolLogoPicker extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: logoUrlController,
-              onChanged: (_) => onUrlChanged?.call(),
-              decoration: const InputDecoration(
-                labelText: 'URL Logo (opsional / terisi otomatis setelah upload)',
-                hintText: 'https://... atau /uploads/logo/...',
-                prefixIcon: Icon(Icons.link),
-              ),
-            ),
           ],
         ),
       ),
@@ -178,14 +167,14 @@ class SchoolLogoPicker extends StatelessWidget {
       return Image.memory(
         pickedBytes!,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallbackIcon(),
+        errorBuilder: (_, _, _) => _fallbackIcon(),
       );
     }
     if (url.isNotEmpty) {
       return Image.network(
         url,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallbackIcon(),
+        errorBuilder: (_, _, _) => _fallbackIcon(),
       );
     }
     return _fallbackIcon();
