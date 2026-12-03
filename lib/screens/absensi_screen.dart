@@ -1,21 +1,40 @@
 // lib/screens/absensi_screen.dart
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:provider/provider.dart';
-import '../providers/school_provider.dart';
-import '../config/api_config.dart';
 
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/api_config.dart';
+import '../providers/school_provider.dart';
+import '../widgets/responsive_layout.dart';
+
+/// Mode pengguna yang menggunakan layar absensi mandiri terpadu.
+enum AbsensiMode { student, teacher, admin }
+
+/// Layar absensi terpadu (GPS radius, Check-In/Out, Request Izin/Sakit, Rekap & Riwayat)
+/// yang dipakai secara seragam untuk Murid, Guru, dan Admin.
 class AbsensiScreen extends StatefulWidget {
-  const AbsensiScreen({Key? key}) : super(key: key);
+  final AbsensiMode mode;
+
+  const AbsensiScreen({
+    super.key,
+    this.mode = AbsensiMode.student,
+  });
+
   @override
   State<AbsensiScreen> createState() => _AbsensiScreenState();
 }
 
 class _AbsensiScreenState extends State<AbsensiScreen> {
   static const String baseUrl = kApiBaseUrl;
+
+  static const Color _brandBlue = Color(0xFF2D65EB);
+  static const Color _accentOrange = Color(0xFFF97316);
+  static const Color _hadirGreen = Color(0xFF10B981);
+  static const Color _alphaRed = Color(0xFFEF4444);
 
   bool _isLoading = false;
   bool _isCheckingIn = false;
@@ -27,11 +46,33 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
   String _locationMessage = '📍 Klik "Dapatkan Lokasi" untuk cek jarak';
   double _distanceToSchool = 0.0;
   bool _isWithinRadius = false;
-  double _radiusMeters = 60000; // default fallback
+  double _radiusMeters = 60000;
 
   Map<String, dynamic>? _todayAttendance;
-  List _attendanceHistory = [];
+  List<Map<String, dynamic>> _attendanceHistory = [];
   Map<String, dynamic> _rekap = {};
+
+  String get _routePrefix {
+    switch (widget.mode) {
+      case AbsensiMode.teacher:
+        return 'teacher';
+      case AbsensiMode.admin:
+        return 'admin';
+      case AbsensiMode.student:
+        return 'student';
+    }
+  }
+
+  String get _appBarTitle {
+    switch (widget.mode) {
+      case AbsensiMode.teacher:
+        return 'Absensi Guru';
+      case AbsensiMode.admin:
+        return 'Absensi Admin';
+      case AbsensiMode.student:
+        return 'Absensi';
+    }
+  }
 
   @override
   void initState() {
@@ -43,66 +84,139 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
     _getCurrentLocation();
   }
 
-  // ✅ PERBAIKAN: Filter tanggal dengan parsing robust (sama seperti dashboard)
+  Map<String, dynamic>? _tryDecodeJson(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {
+      // Abaikan respons non-JSON (mis. HTML 404).
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _normalizeRecord(dynamic raw) {
+    final map = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
+    map['jam_pulang'] = map['jam_pulang'] ?? map['jam_keluar'];
+    return map;
+  }
+
+  Map<String, dynamic>? _findTodayAttendance(List<Map<String, dynamic>> list) {
+    final now = DateTime.now();
+    final todayStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    for (final item in list) {
+      final dateStr = item['tanggal']?.toString() ?? '';
+      if (dateStr.isEmpty) continue;
+
+      try {
+        final parsed = DateTime.parse(dateStr).toLocal();
+        final itemDateStr =
+            '${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
+        if (itemDateStr == todayStr) return item;
+      } catch (_) {
+        final dateOnly =
+            dateStr.contains('T') ? dateStr.substring(0, 10) : dateStr;
+        if (dateOnly == todayStr) return item;
+      }
+    }
+    return null;
+  }
+
+  Map<String, int> _computeRekap(List<Map<String, dynamic>> list) {
+    var hadir = 0, izin = 0, sakit = 0, alpha = 0;
+    for (final item in list) {
+      final status = (item['status'] ?? '').toString().toLowerCase();
+      if (status == 'hadir' || status == 'terlambat') {
+        hadir++;
+      } else if (status == 'izin') {
+        izin++;
+      } else if (status == 'sakit') {
+        sakit++;
+      } else if (status == 'alpha') {
+        alpha++;
+      }
+    }
+    return {
+      'hadir': hadir,
+      'izin': izin,
+      'sakit': sakit,
+      'alpha': alpha,
+      'total': list.length,
+    };
+  }
+
   Future<void> _loadAttendanceData() async {
     setState(() => _isLoading = true);
 
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
+      final headers = {'Authorization': 'Bearer $token'};
 
       final response = await http.get(
-        Uri.parse('$baseUrl/student/absensi'),
-        headers: {'Authorization': 'Bearer $token'},
+        Uri.parse('$baseUrl/$_routePrefix/absensi'),
+        headers: headers,
       );
+      final data = _tryDecodeJson(response.body);
 
-      final data = jsonDecode(response.body);
+      if (data != null && data['success'] == true && data['data'] is Map) {
+        final payload = Map<String, dynamic>.from(data['data'] as Map);
+        final rawList = (payload['absensi'] as List? ?? []);
+        final absensiList = rawList.map(_normalizeRecord).toList();
+        final rekap = payload['rekap'] is Map
+            ? Map<String, dynamic>.from(payload['rekap'] as Map)
+            : _computeRekap(absensiList);
 
-      if (data['success']) {
-        final absensiList = data['data']['absensi'] as List;
-        final rekap = data['data']['rekap'];
-
-        // 🔥 Ambil tanggal hari ini (lokal)
-        final now = DateTime.now();
-        final todayStr =
-            '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
-        Map<String, dynamic>? todayData;
-        for (var item in absensiList) {
-          final dateStr = item['tanggal']?.toString() ?? '';
-          if (dateStr.isEmpty) continue;
-
-          try {
-            // Parse UTC dan konversi ke local
-            final parsed = DateTime.parse(dateStr).toLocal();
-            final itemDateStr =
-                '${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
-            if (itemDateStr == todayStr) {
-              todayData = item;
-              break;
-            }
-          } catch (e) {
-            // Fallback: potong sebelum T
-            final dateOnly = dateStr.contains('T') ? dateStr.substring(0, 10) : dateStr;
-            if (dateOnly == todayStr) {
-              todayData = item;
-              break;
-            }
-          }
-        }
-
+        if (!mounted) return;
         setState(() {
-          _todayAttendance = todayData;
+          _todayAttendance = _findTodayAttendance(absensiList);
           _attendanceHistory = absensiList.take(10).toList();
-          _rekap = rekap ?? {};
+          _rekap = rekap;
           _isLoading = false;
         });
-      } else {
-        setState(() => _isLoading = false);
+        return;
       }
+
+      // Fallback untuk server guru versi sebelumnya (/absensi/history + /today).
+      if (widget.mode == AbsensiMode.teacher && response.statusCode == 404) {
+        final results = await Future.wait([
+          http.get(
+            Uri.parse('$baseUrl/teacher/absensi/history'),
+            headers: headers,
+          ),
+          http.get(
+            Uri.parse('$baseUrl/teacher/absensi/today'),
+            headers: headers,
+          ),
+        ]);
+        final histJson = _tryDecodeJson(results[0].body);
+        final todayJson = _tryDecodeJson(results[1].body);
+        final rawList = (histJson?['data'] as List? ?? []);
+        final absensiList = rawList.map(_normalizeRecord).toList();
+        final todayFromApi = todayJson?['data'] is Map
+            ? _normalizeRecord(todayJson!['data'])
+            : _findTodayAttendance(absensiList);
+
+        if (!mounted) return;
+        setState(() {
+          _todayAttendance = todayFromApi;
+          _attendanceHistory = absensiList.take(10).toList();
+          _rekap = _computeRekap(absensiList);
+          _isLoading = false;
+        });
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() => _isLoading = false);
     } catch (e) {
       debugPrint('Error load attendance: $e');
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -113,8 +227,9 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
     });
 
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
+        if (!mounted) return;
         setState(() {
           _locationMessage = '⚠️ Layanan lokasi tidak aktif. Nyalakan GPS!';
           _isGettingLocation = false;
@@ -122,10 +237,11 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         return;
       }
 
-      LocationPermission permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
+          if (!mounted) return;
           setState(() {
             _locationMessage = '❌ Izin lokasi ditolak. Izinkan di pengaturan!';
             _isGettingLocation = false;
@@ -135,23 +251,25 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       }
 
       if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
         setState(() {
-          _locationMessage = '❌ Izin lokasi ditolak permanen. Izinkan di pengaturan!';
+          _locationMessage =
+              '❌ Izin lokasi ditolak permanen. Izinkan di pengaturan!';
           _isGettingLocation = false;
         });
         return;
       }
 
-      Position position = await Geolocator.getCurrentPosition(
+      final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
         timeLimit: const Duration(seconds: 10),
       );
 
+      if (!mounted) return;
       final schoolProvider = context.read<SchoolProvider>();
       final schoolLat = schoolProvider.latitude;
       final schoolLng = schoolProvider.longitude;
-      final radiusFromApi = schoolProvider.radiusMaksimal;
-      _radiusMeters = radiusFromApi; // 60000 meter (uji coba)
+      _radiusMeters = schoolProvider.radiusMaksimal;
 
       final distanceInMeters = Geolocator.distanceBetween(
         position.latitude,
@@ -168,37 +286,44 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         _isWithinRadius = isWithin;
         final icon = isWithin ? '✅' : '❌';
         final text = isWithin ? 'Dalam radius' : 'Terlalu jauh';
-        _locationMessage = '$icon $text (${distanceInMeters.toStringAsFixed(0)}m) dari sekolah';
+        _locationMessage =
+            '$icon $text (${distanceInMeters.toStringAsFixed(0)}m) dari sekolah';
         _isGettingLocation = false;
       });
     } catch (e) {
+      if (!mounted) return;
+      final errText = e.toString();
+      final shortErr =
+          errText.length > 50 ? '${errText.substring(0, 50)}...' : errText;
       setState(() {
-        _locationMessage = '❌ Gagal dapat lokasi: ${e.toString().substring(0, 50)}...';
+        _locationMessage = '❌ Gagal dapat lokasi: $shortErr';
         _isGettingLocation = false;
       });
     }
   }
 
+  void _showSnack(String message, Color color, {Duration? duration}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: color,
+        duration: duration ?? const Duration(seconds: 3),
+      ),
+    );
+  }
+
   Future<void> _checkIn() async {
     if (_currentPosition == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('📍 Dapatkan lokasi terlebih dahulu!'),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      _showSnack('📍 Dapatkan lokasi terlebih dahulu!', _accentOrange);
       return;
     }
 
     if (!_isWithinRadius) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '❌ Anda berada ${_distanceToSchool.toStringAsFixed(0)}m dari sekolah. Maksimal ${_radiusMeters.toStringAsFixed(0)}m.',
-          ),
-          backgroundColor: Colors.red,
-          duration: const Duration(seconds: 4),
-        ),
+      _showSnack(
+        '❌ Anda berada ${_distanceToSchool.toStringAsFixed(0)}m dari sekolah. Maksimal ${_radiusMeters.toStringAsFixed(0)}m.',
+        _alphaRed,
+        duration: const Duration(seconds: 4),
       );
       return;
     }
@@ -210,7 +335,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       final token = prefs.getString('token') ?? '';
 
       final response = await http.post(
-        Uri.parse('$baseUrl/student/absensi/checkin'),
+        Uri.parse('$baseUrl/$_routePrefix/absensi/checkin'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -224,34 +349,36 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         }),
       );
 
-      final data = jsonDecode(response.body);
+      final data = _tryDecodeJson(response.body);
+      if (data == null) {
+        _showSnack(
+          'Endpoint absensi belum tersedia di server (HTTP ${response.statusCode})',
+          _alphaRed,
+        );
+        return;
+      }
 
-      if (data['success']) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message'] ?? '✅ Check-in berhasil!'),
-            backgroundColor: const Color(0xFF7BC8A4),
-          ),
+      if (data['success'] == true) {
+        _showSnack(
+          data['message']?.toString() ?? '✅ Check-in berhasil!',
+          _hadirGreen,
         );
         await _loadAttendanceData();
         await _getCurrentLocation();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message'] ?? '❌ Check-in gagal'),
-            backgroundColor: Colors.red,
-          ),
+        _showSnack(
+          data['message']?.toString() ?? '❌ Check-in gagal',
+          _alphaRed,
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString().substring(0, 50)}'),
-          backgroundColor: Colors.red,
-        ),
+      final msg = e.toString();
+      _showSnack(
+        'Error: ${msg.length > 50 ? msg.substring(0, 50) : msg}',
+        _alphaRed,
       );
     } finally {
-      setState(() => _isCheckingIn = false);
+      if (mounted) setState(() => _isCheckingIn = false);
     }
   }
 
@@ -263,7 +390,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       final token = prefs.getString('token') ?? '';
 
       final response = await http.post(
-        Uri.parse('$baseUrl/student/absensi/checkout'),
+        Uri.parse('$baseUrl/$_routePrefix/absensi/checkout'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -274,39 +401,41 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         }),
       );
 
-      final data = jsonDecode(response.body);
+      final data = _tryDecodeJson(response.body);
+      if (data == null) {
+        _showSnack(
+          'Endpoint check-out belum tersedia di server (HTTP ${response.statusCode})',
+          _alphaRed,
+        );
+        return;
+      }
 
-      if (data['success']) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message'] ?? '✅ Check-out berhasil!'),
-            backgroundColor: const Color(0xFF7BC8A4),
-          ),
+      if (data['success'] == true) {
+        _showSnack(
+          data['message']?.toString() ?? '✅ Check-out berhasil!',
+          _hadirGreen,
         );
         await _loadAttendanceData();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message'] ?? '❌ Check-out gagal'),
-            backgroundColor: Colors.red,
-          ),
+        _showSnack(
+          data['message']?.toString() ?? '❌ Check-out gagal',
+          _alphaRed,
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString().substring(0, 50)}'),
-          backgroundColor: Colors.red,
-        ),
+      final msg = e.toString();
+      _showSnack(
+        'Error: ${msg.length > 50 ? msg.substring(0, 50) : msg}',
+        _alphaRed,
       );
     } finally {
-      setState(() => _isCheckingOut = false);
+      if (mounted) setState(() => _isCheckingOut = false);
     }
   }
 
   Future<void> _requestPermission(String status) async {
     final keteranganController = TextEditingController();
-    DateTime selectedDate = DateTime.now();
+    var selectedDate = DateTime.now();
 
     final pickedDate = await showDatePicker(
       context: context,
@@ -317,7 +446,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.light(
-              primary: Color(0xFF7BC8A4),
+              primary: _brandBlue,
               onPrimary: Colors.white,
               surface: Colors.white,
             ),
@@ -327,8 +456,12 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       },
     );
 
-    if (pickedDate == null) return;
+    if (pickedDate == null || !mounted) return;
     selectedDate = pickedDate;
+
+    final helperNotice = widget.mode == AbsensiMode.student
+        ? 'Request ini akan dikirim ke orang tua untuk di-approve.'
+        : 'Pengajuan ini akan langsung dicatat ke riwayat absensi Anda.';
 
     final result = await showDialog<bool>(
       context: context,
@@ -338,15 +471,11 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Request ini akan dikirim ke orang tua untuk di-approve.',
-                style: TextStyle(fontSize: 13),
-              ),
+              Text(helperNotice, style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(Icons.calendar_today, size: 18,
-                      color: Color(0xFF7BC8A4)),
+                  const Icon(Icons.calendar_today, size: 18, color: _brandBlue),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -378,7 +507,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                           return Theme(
                             data: Theme.of(context).copyWith(
                               colorScheme: const ColorScheme.light(
-                                primary: Color(0xFF7BC8A4),
+                                primary: _brandBlue,
                                 onPrimary: Colors.white,
                                 surface: Colors.white,
                               ),
@@ -415,7 +544,8 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
             ElevatedButton(
               onPressed: () => Navigator.pop(context, true),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF7BC8A4),
+                backgroundColor: _brandBlue,
+                foregroundColor: Colors.white,
               ),
               child: const Text('Kirim Request'),
             ),
@@ -424,15 +554,10 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       ),
     );
 
-    if (result != true) return;
+    if (result != true || !mounted) return;
 
-    if (keteranganController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Keterangan wajib diisi'),
-          backgroundColor: Colors.red,
-        ),
-      );
+    if (keteranganController.text.trim().isEmpty) {
+      _showSnack('Keterangan wajib diisi', _alphaRed);
       return;
     }
 
@@ -446,49 +571,48 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           '${selectedDate.year}-${selectedDate.month.toString().padLeft(2, '0')}-${selectedDate.day.toString().padLeft(2, '0')}';
 
       final response = await http.post(
-        Uri.parse('$baseUrl/student/absensi/request'),
+        Uri.parse('$baseUrl/$_routePrefix/absensi/request'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
           'status': status,
-          'keterangan': keteranganController.text,
+          'keterangan': keteranganController.text.trim(),
           'tanggal': tanggalStr,
         }),
       );
 
-      final data = jsonDecode(response.body);
+      final data = _tryDecodeJson(response.body);
+      if (data == null) {
+        _showSnack(
+          'Endpoint pengajuan belum tersedia di server (HTTP ${response.statusCode})',
+          _alphaRed,
+        );
+        return;
+      }
 
-      if (data['success']) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              data['message'] ??
-                  '✅ Request berhasil dikirim. Menunggu approval orang tua.',
-            ),
-            backgroundColor: const Color(0xFF2196F3),
-            duration: const Duration(seconds: 4),
-          ),
+      if (data['success'] == true) {
+        _showSnack(
+          data['message']?.toString() ?? '✅ Pengajuan berhasil dikirim.',
+          _brandBlue,
+          duration: const Duration(seconds: 4),
         );
         await _loadAttendanceData();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(data['message'] ?? '❌ Request gagal'),
-            backgroundColor: Colors.red,
-          ),
+        _showSnack(
+          data['message']?.toString() ?? '❌ Request gagal',
+          _alphaRed,
         );
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${e.toString().substring(0, 50)}'),
-          backgroundColor: Colors.red,
-        ),
+      final msg = e.toString();
+      _showSnack(
+        'Error: ${msg.length > 50 ? msg.substring(0, 50) : msg}',
+        _alphaRed,
       );
     } finally {
-      setState(() => _isRequesting = false);
+      if (mounted) setState(() => _isRequesting = false);
     }
   }
 
@@ -498,8 +622,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       builder: (context, schoolProvider, child) {
         final schoolLat = schoolProvider.latitude;
         final schoolLng = schoolProvider.longitude;
-        final radiusFromApi = schoolProvider.radiusMaksimal;
-        _radiusMeters = radiusFromApi; // 60000 meter
+        _radiusMeters = schoolProvider.radiusMaksimal;
 
         if (_currentPosition != null) {
           final distance = Geolocator.distanceBetween(
@@ -511,6 +634,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           final isWithin = distance <= _radiusMeters;
           if (distance != _distanceToSchool || isWithin != _isWithinRadius) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
               setState(() {
                 _distanceToSchool = distance;
                 _isWithinRadius = isWithin;
@@ -524,13 +648,13 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         }
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF8F9FA),
+          backgroundColor: const Color(0xFFF3F6FE),
           appBar: AppBar(
-            title: const Text(
-              'Absensi',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            title: Text(
+              _appBarTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            backgroundColor: const Color(0xFF7BC8A4),
+            backgroundColor: _brandBlue,
             foregroundColor: Colors.white,
             elevation: 0,
             actions: [
@@ -543,24 +667,29 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           ),
           body: _isLoading
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF7BC8A4)))
+                  child: CircularProgressIndicator(color: _brandBlue),
+                )
               : RefreshIndicator(
+                  color: _brandBlue,
                   onRefresh: _loadAttendanceData,
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildTodayStatusCard(),
-                        const SizedBox(height: 16),
-                        _buildCheckInCard(schoolLat, schoolLng),
-                        const SizedBox(height: 16),
-                        _buildRekapCard(),
-                        const SizedBox(height: 16),
-                        _buildHistoryCard(),
-                        const SizedBox(height: 100),
-                      ],
+                    child: ResponsiveCenter(
+                      maxWidth: 820,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildTodayStatusCard(),
+                          const SizedBox(height: 16),
+                          _buildCheckInCard(schoolLat, schoolLng),
+                          const SizedBox(height: 16),
+                          _buildRekapCard(),
+                          const SizedBox(height: 16),
+                          _buildHistoryCard(),
+                          const SizedBox(height: 80),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -573,9 +702,10 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
 
   Widget _buildTodayStatusCard() {
     final bool hasCheckedIn = _todayAttendance != null;
-    final bool hasCheckedOut =
-        hasCheckedIn && _todayAttendance!['jam_pulang'] != null;
-    final String approvalStatus = _todayAttendance?['approval_status'] ?? '';
+    final jamPulang = _todayAttendance?['jam_pulang'];
+    final bool hasCheckedOut = hasCheckedIn && jamPulang != null;
+    final String approvalStatus =
+        (_todayAttendance?['approval_status'] ?? '').toString();
 
     return Card(
       elevation: 2,
@@ -591,13 +721,13 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: hasCheckedIn
-                        ? const Color(0xFF7BC8A4).withOpacity(0.15)
-                        : Colors.grey.withOpacity(0.15),
+                        ? _hadirGreen.withValues(alpha: 0.14)
+                        : Colors.grey.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     hasCheckedIn ? Icons.check_circle : Icons.schedule,
-                    color: hasCheckedIn ? const Color(0xFF7BC8A4) : Colors.grey,
+                    color: hasCheckedIn ? _hadirGreen : Colors.grey,
                     size: 28,
                   ),
                 ),
@@ -619,9 +749,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: hasCheckedIn
-                              ? const Color(0xFF7BC8A4)
-                              : Colors.grey[700],
+                          color: hasCheckedIn ? _hadirGreen : Colors.grey[700],
                         ),
                       ),
                     ],
@@ -632,7 +760,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.orange.withOpacity(0.2),
+                      color: _accentOrange.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text(
@@ -640,7 +768,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: Colors.orange,
+                        color: _accentOrange,
                       ),
                     ),
                   ),
@@ -654,30 +782,32 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Jam Masuk',
-                          style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      const Text(
+                        'Jam Masuk',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      ),
                       Text(
                         _formatTime(_todayAttendance!['jam_masuk']),
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('Jam Pulang',
-                          style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      const Text(
+                        'Jam Pulang',
+                        style: TextStyle(fontSize: 11, color: Colors.grey),
+                      ),
                       Text(
-                        hasCheckedOut
-                            ? _formatTime(_todayAttendance!['jam_pulang'])
-                            : '-',
+                        hasCheckedOut ? _formatTime(jamPulang) : '-',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
-                          color: hasCheckedOut
-                              ? const Color(0xFF7BC8A4)
-                              : Colors.grey,
+                          color: hasCheckedOut ? _hadirGreen : Colors.grey,
                         ),
                       ),
                     ],
@@ -693,11 +823,19 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
 
   Widget _buildCheckInCard(double schoolLat, double schoolLng) {
     final bool hasCheckedIn = _todayAttendance != null;
-    final bool hasCheckedOut =
-        hasCheckedIn && _todayAttendance!['jam_pulang'] != null;
-    final String approvalStatus = _todayAttendance?['approval_status'] ?? '';
+    final jamPulang = _todayAttendance?['jam_pulang'];
+    final bool hasCheckedOut = hasCheckedIn && jamPulang != null;
+    final String approvalStatus =
+        (_todayAttendance?['approval_status'] ?? '').toString();
+    final statusToday =
+        (_todayAttendance?['status'] ?? '').toString().toLowerCase();
+    final bool isIzinOrSakit =
+        statusToday == 'izin' || statusToday == 'sakit';
     final bool canCheckIn = !hasCheckedIn && approvalStatus != 'pending';
-    final bool canCheckOut = hasCheckedIn && !hasCheckedOut && approvalStatus != 'pending';
+    final bool canCheckOut = hasCheckedIn &&
+        !hasCheckedOut &&
+        !isIzinOrSakit &&
+        approvalStatus != 'pending';
 
     return Card(
       elevation: 2,
@@ -712,17 +850,17 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            if (hasCheckedIn && approvalStatus == 'pending')
+            if (hasCheckedIn && approvalStatus == 'pending') ...[
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
+                  color: _accentOrange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.orange),
+                  border: Border.all(color: _accentOrange),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.hourglass_empty, color: Colors.orange),
+                    const Icon(Icons.hourglass_empty, color: _accentOrange),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -732,20 +870,24 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                             'Menunggu Approval Orang Tua',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: Colors.orange,
+                              color: _accentOrange,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'Status: ${_todayAttendance!['status']}',
                             style: const TextStyle(
-                                fontSize: 12, color: Colors.orange),
+                              fontSize: 12,
+                              color: _accentOrange,
+                            ),
                           ),
                           if (_todayAttendance!['keterangan'] != null)
                             Text(
                               'Keterangan: ${_todayAttendance!['keterangan']}',
                               style: const TextStyle(
-                                  fontSize: 12, color: Colors.orange),
+                                fontSize: 12,
+                                color: _accentOrange,
+                              ),
                             ),
                         ],
                       ),
@@ -753,18 +895,20 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                   ],
                 ),
               ),
+              const SizedBox(height: 12),
+            ],
             // LOCATION CARD
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: _isWithinRadius
-                    ? const Color(0xFF7BC8A4).withOpacity(0.1)
-                    : Colors.red.withOpacity(0.05),
+                    ? _hadirGreen.withValues(alpha: 0.1)
+                    : _alphaRed.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: _isWithinRadius
-                      ? const Color(0xFF7BC8A4).withOpacity(0.3)
-                      : Colors.red.withOpacity(0.3),
+                      ? _hadirGreen.withValues(alpha: 0.35)
+                      : _alphaRed.withValues(alpha: 0.35),
                 ),
               ),
               child: Column(
@@ -776,9 +920,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                         _isWithinRadius
                             ? Icons.location_on
                             : Icons.location_off,
-                        color: _isWithinRadius
-                            ? const Color(0xFF7BC8A4)
-                            : Colors.red,
+                        color: _isWithinRadius ? _hadirGreen : _alphaRed,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -787,8 +929,8 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             color: _isWithinRadius
-                                ? const Color(0xFF1A2B1C)
-                                : Colors.red,
+                                ? const Color(0xFF0F172A)
+                                : _alphaRed,
                             fontWeight: _isGettingLocation
                                 ? FontWeight.normal
                                 : FontWeight.w500,
@@ -801,12 +943,15 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                           height: 24,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Color(0xFF7BC8A4),
+                            color: _brandBlue,
                           ),
                         )
                       else
                         TextButton(
                           onPressed: _getCurrentLocation,
+                          style: TextButton.styleFrom(
+                            foregroundColor: _brandBlue,
+                          ),
                           child: const Text('Refresh'),
                         ),
                     ],
@@ -814,27 +959,18 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                   const SizedBox(height: 4),
                   Text(
                     '📏 Maksimal jarak: ${_radiusMeters.toStringAsFixed(0)} meter dari sekolah',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.grey[600],
-                    ),
+                    style: TextStyle(fontSize: 10, color: Colors.grey[600]),
                   ),
                   if (_currentPosition != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       '📍 Koordinat Anda: ${_currentPosition!.latitude.toStringAsFixed(6)}, ${_currentPosition!.longitude.toStringAsFixed(6)}',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.grey[500],
-                      ),
+                      style: TextStyle(fontSize: 9, color: Colors.grey[500]),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '📍 Sekolah: $schoolLat, $schoolLng',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: Colors.grey[500],
-                      ),
+                      style: TextStyle(fontSize: 9, color: Colors.grey[500]),
                     ),
                   ],
                 ],
@@ -850,18 +986,20 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                   onPressed:
                       (_isCheckingIn || _isGettingLocation) ? null : _checkIn,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _isWithinRadius
-                        ? const Color(0xFF7BC8A4)
-                        : Colors.grey,
+                    backgroundColor: _isWithinRadius ? _brandBlue : Colors.grey,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: _isCheckingIn
                       ? const SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
                       : Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -895,26 +1033,33 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                 child: ElevatedButton(
                   onPressed: _isCheckingOut ? null : _checkOut,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE53935),
+                    backgroundColor: _alphaRed,
+                    foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: _isCheckingOut
                       ? const SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2),
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
                       : const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(Icons.logout, color: Colors.white),
                             SizedBox(width: 8),
-                            Text('🚪 Check Out',
-                                style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold)),
+                            Text(
+                              '🚪 Check Out',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ],
                         ),
                 ),
@@ -924,44 +1069,46 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
+                  color: _accentOrange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.hourglass_empty, color: Colors.orange),
+                    Icon(Icons.hourglass_empty, color: _accentOrange),
                     SizedBox(width: 8),
                     Text(
                       'Menunggu Approval',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: Colors.orange,
+                        color: _accentOrange,
                       ),
                     ),
                   ],
                 ),
               )
-            else if (hasCheckedIn && hasCheckedOut)
+            else if (hasCheckedIn && (hasCheckedOut || isIzinOrSakit))
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF7BC8A4).withOpacity(0.1),
+                  color: _hadirGreen.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.check_circle, color: Color(0xFF7BC8A4)),
-                    SizedBox(width: 8),
+                    const Icon(Icons.check_circle, color: _hadirGreen),
+                    const SizedBox(width: 8),
                     Text(
-                      '✅ Absensi Hari Ini Selesai',
-                      style: TextStyle(
+                      isIzinOrSakit
+                          ? '✅ Tercatat ${statusToday.toUpperCase()} Hari Ini'
+                          : '✅ Absensi Hari Ini Selesai',
+                      style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF7BC8A4),
+                        color: _hadirGreen,
                       ),
                     ),
                   ],
@@ -991,8 +1138,8 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                       icon: const Icon(Icons.description, size: 18),
                       label: const Text('📝 Izin'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF2196F3),
-                        side: const BorderSide(color: Color(0xFF2196F3)),
+                        foregroundColor: _brandBlue,
+                        side: const BorderSide(color: _brandBlue),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -1006,8 +1153,8 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                       icon: const Icon(Icons.local_hospital, size: 18),
                       label: const Text('🤒 Sakit'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFFF9800),
-                        side: const BorderSide(color: Color(0xFFFF9800)),
+                        foregroundColor: _accentOrange,
+                        side: const BorderSide(color: _accentOrange),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
@@ -1037,14 +1184,13 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
             const SizedBox(height: 16),
             Row(
               children: [
-                _buildRekapItem('Hadir', _rekap['hadir'] ?? 0,
-                    const Color(0xFF7BC8A4)),
-                _buildRekapItem('Izin', _rekap['izin'] ?? 0,
-                    const Color(0xFF2196F3)),
-                _buildRekapItem('Sakit', _rekap['sakit'] ?? 0,
-                    const Color(0xFFFF9800)),
-                _buildRekapItem('Alpha', _rekap['alpha'] ?? 0,
-                    const Color(0xFFE53935)),
+                _buildRekapItem('Hadir', _toInt(_rekap['hadir']), _hadirGreen),
+                const SizedBox(width: 8),
+                _buildRekapItem('Izin', _toInt(_rekap['izin']), _brandBlue),
+                const SizedBox(width: 8),
+                _buildRekapItem('Sakit', _toInt(_rekap['sakit']), _accentOrange),
+                const SizedBox(width: 8),
+                _buildRekapItem('Alpha', _toInt(_rekap['alpha']), _alphaRed),
               ],
             ),
           ],
@@ -1053,14 +1199,20 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
     );
   }
 
+  int _toInt(dynamic val) {
+    if (val is int) return val;
+    if (val is num) return val.toInt();
+    return int.tryParse(val?.toString() ?? '') ?? 0;
+  }
+
   Widget _buildRekapItem(String label, int count, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           children: [
@@ -1109,7 +1261,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
                 ),
               )
             else
-              ..._attendanceHistory.map((absen) => _buildHistoryItem(absen)),
+              ..._attendanceHistory.map(_buildHistoryItem),
           ],
         ),
       ),
@@ -1117,26 +1269,28 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
   }
 
   Widget _buildHistoryItem(Map<String, dynamic> absen) {
-    final status = absen['status'] ?? 'hadir';
-    final approvalStatus = absen['approval_status'] ?? '';
-    Color statusColor;
-    IconData statusIcon;
+    final status = (absen['status'] ?? 'hadir').toString();
+    final approvalStatus = (absen['approval_status'] ?? '').toString();
+    final jamPulang = absen['jam_pulang'] ?? absen['jam_keluar'];
+    final Color statusColor;
+    final IconData statusIcon;
 
-    switch (status) {
+    switch (status.toLowerCase()) {
       case 'hadir':
-        statusColor = const Color(0xFF7BC8A4);
+      case 'terlambat':
+        statusColor = _hadirGreen;
         statusIcon = Icons.check_circle;
         break;
       case 'izin':
-        statusColor = const Color(0xFF2196F3);
+        statusColor = _brandBlue;
         statusIcon = Icons.description;
         break;
       case 'sakit':
-        statusColor = const Color(0xFFFF9800);
+        statusColor = _accentOrange;
         statusIcon = Icons.local_hospital;
         break;
       default:
-        statusColor = const Color(0xFFE53935);
+        statusColor = _alphaRed;
         statusIcon = Icons.cancel;
     }
 
@@ -1152,7 +1306,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.15),
+              color: statusColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(statusIcon, color: statusColor, size: 20),
@@ -1164,17 +1318,23 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
               children: [
                 Text(
                   _formatDate(absen['tanggal']),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
                 Text(
-                  '${_formatTime(absen['jam_masuk'])} - ${absen['jam_pulang'] != null ? _formatTime(absen['jam_pulang']) : "belum pulang"}',
+                  '${_formatTime(absen['jam_masuk'])} - ${jamPulang != null ? _formatTime(jamPulang) : "belum pulang"}',
                   style: TextStyle(fontSize: 11, color: Colors.grey[600]),
                 ),
                 if (approvalStatus == 'pending')
                   const Text(
                     '⏳ Menunggu approval',
                     style: TextStyle(
-                        fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w600),
+                      fontSize: 10,
+                      color: _accentOrange,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
               ],
             ),
@@ -1182,7 +1342,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.15),
+              color: statusColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -1202,8 +1362,16 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
   // ==================== HELPER METHODS ====================
 
   String _formatDateFull(DateTime date) {
-    final days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    final months = [
+    const days = [
+      'Minggu',
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+    ];
+    const months = [
       'Januari',
       'Februari',
       'Maret',
@@ -1215,7 +1383,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
       'September',
       'Oktober',
       'November',
-      'Desember'
+      'Desember',
     ];
 
     return '${days[date.weekday % 7]}, ${date.day} ${months[date.month - 1]} ${date.year}';
@@ -1233,7 +1401,7 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
         return timeStr.substring(0, 5);
       }
       return timeStr;
-    } catch (e) {
+    } catch (_) {
       return '-';
     }
   }
@@ -1242,10 +1410,24 @@ class _AbsensiScreenState extends State<AbsensiScreen> {
     if (date == null) return '-';
     try {
       final dateStr = date.toString();
-      final dt = DateTime.parse(dateStr.contains('T') ? dateStr : '${dateStr}T00:00:00');
-      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      final dt =
+          DateTime.parse(dateStr.contains('T') ? dateStr : '${dateStr}T00:00:00');
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'Mei',
+        'Jun',
+        'Jul',
+        'Agu',
+        'Sep',
+        'Okt',
+        'Nov',
+        'Des',
+      ];
       return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
-    } catch (e) {
+    } catch (_) {
       return '-';
     }
   }

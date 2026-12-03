@@ -15,6 +15,7 @@ import 'admin_spp_verification_screen.dart';
 import 'admin_spp_generate_all_screen.dart';
 import 'admin_laporan_keuangan_screen.dart';
 import 'admin_sekolah_settings_screen.dart';
+import '../absensi_screen.dart';
 import '../../config/api_config.dart';
 import '../../providers/school_provider.dart';
 import '../../widgets/responsive_layout.dart';
@@ -309,11 +310,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             onTap: () => _navigateTo(const AdminHolidayScreen()),
                           ),
                           _buildMenuCard(
-                            icon: Icons.assignment,
-                            title: 'Absensi',
-                            subtitle: 'Kelola absensi siswa',
-                            color: Colors.indigo,
-                            onTap: () => _showComingSoon('Absensi'),
+                            icon: Icons.fingerprint,
+                            title: 'Absensi Saya',
+                            subtitle: 'Check-in GPS, izin & riwayat',
+                            color: const Color(0xFF2D65EB),
+                            onTap: () => _navigateTo(
+                              const AbsensiScreen(mode: AbsensiMode.admin),
+                            ),
                           ),
                           _buildMenuCard(
                             icon: Icons.grade,

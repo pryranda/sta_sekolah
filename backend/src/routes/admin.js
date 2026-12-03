@@ -10,6 +10,7 @@ const {
 const { authenticate, requireRole } = require('../middleware/auth');
 const { generateJadwal, DEFAULT_CONFIG } = require('../utils/scheduler');
 const { requireScoped } = require('../utils/tenant');
+const { mountSelfAbsensiRoutes } = require('../utils/absensi');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'));
@@ -1042,5 +1043,18 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     pembayaran_pending: toNum(pendingBayar?.c),
   }, 'Ringkasan berhasil dimuat');
 }));
+
+// ====================================================================
+// ABSENSI ADMIN (diri sendiri - mode disamakan dengan siswa)
+// ====================================================================
+mountSelfAbsensiRoutes(router, {
+  table: 'absensi_admin',
+  ownerColumn: 'user_id',
+  includeSekolahIdOnInsert: true,
+  resolveOwner: async (req) => ({
+    id: req.user.id,
+    sekolah_id: req.user.sekolah_id,
+  }),
+});
 
 module.exports = router;

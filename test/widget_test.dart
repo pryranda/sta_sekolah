@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sekolah_app/providers/school_provider.dart';
+import 'package:sekolah_app/screens/absensi_screen.dart';
 import 'package:sekolah_app/screens/splash_screen.dart';
+import 'package:sekolah_app/screens/teacher/teacher_self_absensi_screen.dart';
 
 void main() {
   testWidgets('SplashScreen renders branding and transitions cleanly', (
@@ -31,5 +33,50 @@ void main() {
 
     expect(find.byType(SplashScreen), findsNothing);
     expect(find.text('Selamat Datang'), findsOneWidget);
+  });
+
+  for (final mode in AbsensiMode.values) {
+    testWidgets('AbsensiScreen unified UI renders for ${mode.name}', (
+      WidgetTester tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => SchoolProvider(),
+          child: MaterialApp(
+            home: AbsensiScreen(mode: mode),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Status Hari Ini'), findsOneWidget);
+      expect(find.text('Rekap Bulan Ini'), findsOneWidget);
+      expect(find.text('Riwayat Absensi'), findsOneWidget);
+      expect(find.text('📝 Izin'), findsOneWidget);
+      expect(find.text('🤒 Sakit'), findsOneWidget);
+    });
+  }
+
+  testWidgets('TeacherSelfAbsensiScreen uses unified AbsensiScreen teacher mode', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => SchoolProvider(),
+        child: const MaterialApp(
+          home: TeacherSelfAbsensiScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final absensiWidget =
+        tester.widget<AbsensiScreen>(find.byType(AbsensiScreen));
+    expect(absensiWidget.mode, AbsensiMode.teacher);
+    expect(find.text('Absensi Guru'), findsOneWidget);
   });
 }

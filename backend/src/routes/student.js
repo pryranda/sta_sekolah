@@ -5,8 +5,9 @@ const config = require('../config');
 const { query, queryOne } = require('../db');
 const {
   ok, fail, asyncHandler, uuid, todayStr, nowTimeStr, nowDateTimeStr,
-  toNum, jarakMeter,
+  toNum,
 } = require('../utils/helpers');
+const { cekRadius } = require('../utils/absensi');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { uploadTugas } = require('../middleware/upload');
 
@@ -135,27 +136,7 @@ router.get('/absensi', asyncHandler(async (req, res) => {
   return ok(res, { absensi, rekap }, 'Absensi berhasil dimuat');
 }));
 
-// --------------------------------------------------------------------
-// Validasi radius lokasi sekolah
-// --------------------------------------------------------------------
-async function cekRadius(sekolahId, lat, lon) {
-  const sekolah = await queryOne(
-    `SELECT latitude, longitude, radius_maksimal FROM sekolah WHERE id = ?`,
-    [sekolahId]
-  );
-  if (!sekolah) return { ok: true, jarak: null };
-
-  const sLat = toNum(sekolah.latitude), sLon = toNum(sekolah.longitude);
-  const radius = toNum(sekolah.radius_maksimal, 0);
-
-  // Jika sekolah / perangkat tidak mengirim koordinat, lewati validasi.
-  if (!sLat || !sLon || !radius) return { ok: true, jarak: null };
-  const uLat = toNum(lat, 0), uLon = toNum(lon, 0);
-  if (!uLat || !uLon) return { ok: true, jarak: null };
-
-  const jarak = jarakMeter(uLat, uLon, sLat, sLon);
-  return { ok: jarak <= radius, jarak, radius };
-}
+// Validasi radius lokasi sekolah dipakai bersama oleh student/teacher/admin via ../utils/absensi.
 
 // ====================================================================
 // POST /api/student/absensi/checkin

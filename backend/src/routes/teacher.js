@@ -8,6 +8,7 @@ const {
 } = require('../utils/helpers');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { requireScoped, findScoped } = require('../utils/tenant');
+const { mountSelfAbsensiRoutes } = require('../utils/absensi');
 
 const router = express.Router();
 router.use(authenticate, requireRole('guru', 'admin'));
@@ -275,81 +276,13 @@ router.post('/absensi/kelas/:kelasId', asyncHandler(async (req, res) => {
 }));
 
 // ====================================================================
-// ABSENSI GURU (diri sendiri)
+// ABSENSI GURU (diri sendiri - mode disamakan dengan siswa)
 // ====================================================================
-router.get('/absensi/today', asyncHandler(async (req, res) => {
-  const g = await resolveGuru(req, res); if (!g) return;
-
-  const row = await queryOne(
-    `SELECT id, tanggal, jam_masuk, jam_keluar, status, keterangan
-       FROM absensi_guru WHERE guru_id = ? AND tanggal = ?`,
-    [g.id, todayStr()]
-  );
-
-  return ok(res, row || null, row ? 'Absensi hari ini' : 'Belum absen hari ini');
-}));
-
-router.get('/absensi/history', asyncHandler(async (req, res) => {
-  const g = await resolveGuru(req, res); if (!g) return;
-  const limit = Math.max(1, Math.min(parseInt(toNum(req.query.limit, 60), 10), 365));
-
-  const rows = await query(
-    `SELECT id, tanggal, jam_masuk, jam_keluar, status, keterangan
-       FROM absensi_guru WHERE guru_id = ?
-      ORDER BY tanggal DESC LIMIT ${limit}`,
-    [g.id]
-  );
-
-  return ok(res, rows, 'Riwayat absensi berhasil dimuat');
-}));
-
-router.post('/absensi/checkin', asyncHandler(async (req, res) => {
-  const g = await resolveGuru(req, res); if (!g) return;
-  const tanggal = todayStr();
-
-  const existing = await queryOne(
-    `SELECT * FROM absensi_guru WHERE guru_id = ? AND tanggal = ?`, [g.id, tanggal]
-  );
-  if (existing && existing.jam_masuk) return fail(res, 'Anda sudah check-in hari ini', 409);
-
-  const jamMasuk = nowTimeStr();
-  if (existing) {
-    await query(`UPDATE absensi_guru SET jam_masuk = ?, status = 'hadir' WHERE id = ?`,
-      [jamMasuk, existing.id]);
-  } else {
-    await query(
-      `INSERT INTO absensi_guru (id, guru_id, tanggal, jam_masuk, status)
-       VALUES (?,?,?,?, 'hadir')`,
-      [uuid(), g.id, tanggal, jamMasuk]
-    );
-  }
-
-  const row = await queryOne(
-    `SELECT id, tanggal, jam_masuk, jam_keluar, status FROM absensi_guru
-      WHERE guru_id = ? AND tanggal = ?`, [g.id, tanggal]
-  );
-  return ok(res, row, `Check-in berhasil pada ${jamMasuk.slice(0, 5)}`);
-}));
-
-router.post('/absensi/checkout', asyncHandler(async (req, res) => {
-  const g = await resolveGuru(req, res); if (!g) return;
-  const tanggal = todayStr();
-
-  const existing = await queryOne(
-    `SELECT * FROM absensi_guru WHERE guru_id = ? AND tanggal = ?`, [g.id, tanggal]
-  );
-  if (!existing || !existing.jam_masuk) return fail(res, 'Anda belum check-in hari ini', 400);
-  if (existing.jam_keluar) return fail(res, 'Anda sudah check-out hari ini', 409);
-
-  const jamKeluar = nowTimeStr();
-  await query(`UPDATE absensi_guru SET jam_keluar = ? WHERE id = ?`, [jamKeluar, existing.id]);
-
-  const row = await queryOne(
-    `SELECT id, tanggal, jam_masuk, jam_keluar, status FROM absensi_guru WHERE id = ?`,
-    [existing.id]
-  );
-  return ok(res, row, `Check-out berhasil pada ${jamKeluar.slice(0, 5)}`);
-}));
+mountSelfAbsensiRoutes(router, {
+  table: 'absensi_guru',
+  ownerColumn: 'guru_id',
+  resolveOwner: resolveGuru,
+});
 
 // ====================================================================
 // GET /api/teacher/tugas/:tugasId/submissions
