@@ -40,12 +40,26 @@ window.STA = window.STA || {};
     { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
   ];
 
+  const YAYASAN_NAV = [
+    { section: 'Manajemen Yayasan' },
+    { id: 'yayasan-dashboard', title: 'Dashboard Yayasan', subtitle: 'Ringkasan gabungan lintas jenjang', render: () => STA.viewsYayasan.renderYayasanDashboard },
+    { id: 'yayasan-sekolah', title: 'Unit Sekolah', subtitle: 'Kelola jenjang SD, SMP, SMA di bawah yayasan', render: () => STA.viewsYayasan.renderYayasanSekolah },
+    { id: 'yayasan-keuangan', title: 'Keuangan & SPP', subtitle: 'Laporan gabungan & verifikasi pembayaran unit', badgeKey: 'pending', render: () => STA.viewsYayasan.renderYayasanKeuangan },
+    { id: 'yayasan-absensi', title: 'Absensi Lintas Unit', subtitle: 'Rekap kehadiran siswa & guru per jenjang', render: () => STA.viewsYayasan.renderYayasanAbsensi },
+    { id: 'yayasan-akun', title: 'Akun Admin Unit', subtitle: 'Kelola akun Admin Sekolah & Keuangan tiap jenjang', render: () => STA.viewsYayasan.renderYayasanUsers },
+  ];
+
   function isKeuanganUser(user = STA.state.user) {
     return Boolean(user && user.role === 'admin' && user.jabatan === 'keuangan');
   }
 
+  function isYayasanUser(user = STA.state.user) {
+    return Boolean(user && user.role === 'admin' && user.jabatan === 'yayasan');
+  }
+
   function getNavList() {
     if (STA.state.user?.role === 'superadmin') return SUPERADMIN_NAV;
+    if (isYayasanUser()) return YAYASAN_NAV;
     if (isKeuanganUser()) return KEUANGAN_NAV;
     return ADMIN_NAV;
   }
@@ -77,6 +91,20 @@ window.STA = window.STA || {};
   STA.loadSchoolHeader = async function () {
     const user = STA.state.user;
     if (!user || user.role === 'superadmin') return;
+    if (isYayasanUser(user)) {
+      document.getElementById('sidebar-school-name').textContent = user.yayasan || 'Yayasan';
+      const logoImg = document.getElementById('sidebar-logo');
+      const fallback = document.getElementById('sidebar-logo-fallback');
+      if (user.sekolah_logo) {
+        logoImg.src = user.sekolah_logo;
+        logoImg.classList.remove('hidden');
+        fallback.classList.add('hidden');
+      } else {
+        logoImg.classList.add('hidden');
+        fallback.classList.remove('hidden');
+      }
+      return;
+    }
     try {
       const res = await apiFetch(`/sekolah/info?sekolah_id=${encodeURIComponent(user.sekolah_id || '')}`);
       const s = res.data;
@@ -141,12 +169,17 @@ window.STA = window.STA || {};
     document.getElementById('sidebar-user-role').textContent =
       user.role === 'superadmin'
         ? 'Admin Aplikasi'
-        : (isKeuanganUser(user) ? 'Admin Keuangan' : 'Admin Sekolah');
+        : (isYayasanUser(user)
+            ? 'Admin Yayasan'
+            : (isKeuanganUser(user) ? 'Admin Keuangan' : 'Admin Sekolah'));
     document.getElementById('api-badge').textContent = `API: ${getApiUrl().replace(/^https?:\/\//, '')}`;
 
     if (user.role === 'superadmin') {
       document.getElementById('sidebar-school-name').textContent = 'Multi-Sekolah';
       STA.navigate('superadmin-sekolah');
+    } else if (isYayasanUser(user)) {
+      STA.loadSchoolHeader();
+      STA.navigate('yayasan-dashboard');
     } else {
       STA.loadSchoolHeader();
       STA.navigate(isKeuanganUser(user) ? 'spp' : 'dashboard');

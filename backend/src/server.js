@@ -49,6 +49,7 @@ app.use('/api/parent', require('./routes/parent'));
 app.use('/api/tugas', require('./routes/tugas'));
 app.use('/api/spp', require('./routes/spp'));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api/yayasan', require('./routes/yayasan'));
 
 // --- 404 ------------------------------------------------------------
 app.use((req, res) => {

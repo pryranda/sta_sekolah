@@ -1164,5 +1164,31 @@ class ApiService {
       return {'success': false, 'message': e.toString()};
     }
   }
+
+  // ==========================================
+  // YAYASAN — RINGKASAN & LAPORAN LINTAS JENJANG
+  // ==========================================
+
+  static Future<Map<String, dynamic>> getYayasanOverview({
+    int? bulan,
+    int? tahun,
+    String? tanggal,
+  }) async {
+    try {
+      final headers = await getHeaders();
+      final params = <String, String>{};
+      if (bulan != null) params['bulan'] = bulan.toString();
+      if (tahun != null) params['tahun'] = tahun.toString();
+      if (tanggal != null && tanggal.isNotEmpty) params['tanggal'] = tanggal;
+      final uri = Uri.parse('$baseUrl/yayasan/overview')
+          .replace(queryParameters: params.isEmpty ? null : params);
+      final response = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
+      return jsonDecode(response.body);
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
 }  // ← Penutup class ApiService
 // ❌ JANGAN ADA CODE APAPUN DI BAWAH SINI (di luar class)

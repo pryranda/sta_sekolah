@@ -8,6 +8,7 @@ const config = require('../config');
 const { query, queryOne } = require('../db');
 const { ok, fail, asyncHandler } = require('../utils/helpers');
 const { authenticate } = require('../middleware/auth');
+const { ensureYayasanSchema, isYayasanUser, getYayasanSchools } = require('../utils/yayasan');
 
 const router = express.Router();
 
@@ -21,6 +22,7 @@ async function buildUserPayload(user) {
     role_name: user.role_name || user.role,
     email: user.email || '',
     jabatan: user.jabatan || '',
+    yayasan: user.yayasan || '',
     sekolah_id: user.sekolah_id,
   };
 
@@ -62,6 +64,14 @@ async function buildUserPayload(user) {
     base.sekolah_id = user.sekolah_id || '';
     const total = await queryOne(`SELECT COUNT(*) AS c FROM sekolah`);
     base.jumlah_sekolah = total ? Number(total.c) : 0;
+  } else if (isYayasanUser(user)) {
+    base.user_id = user.id;
+    base.sekolah_id = user.sekolah_id || '';
+    const units = await getYayasanSchools(user.yayasan);
+    base.jumlah_sekolah = units.length;
+    base.sekolah_nama = user.yayasan || 'Yayasan';
+    const logoUnit = units.find((u) => u.logo_url);
+    base.sekolah_logo = logoUnit ? logoUnit.logo_url : '';
   } else {
     base.user_id = user.id;
   }
@@ -84,6 +94,7 @@ async function buildUserPayload(user) {
 // POST /api/auth/login
 // ====================================================================
 router.post('/login', asyncHandler(async (req, res) => {
+  await ensureYayasanSchema();
   const username = (req.body.username || '').trim();
   const password = req.body.password || '';
 

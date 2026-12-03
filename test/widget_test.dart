@@ -9,6 +9,7 @@ import 'package:sekolah_app/screens/absensi_screen.dart';
 import 'package:sekolah_app/screens/admin/admin_dashboard_screen.dart';
 import 'package:sekolah_app/screens/splash_screen.dart';
 import 'package:sekolah_app/screens/teacher/teacher_self_absensi_screen.dart';
+import 'package:sekolah_app/screens/yayasan/yayasan_dashboard_screen.dart';
 
 void main() {
   testWidgets('SplashScreen renders branding and transitions cleanly', (
@@ -146,5 +147,37 @@ void main() {
     expect(find.text('Mata Pelajaran'), findsOneWidget);
     expect(find.text('Pengaturan Sekolah'), findsOneWidget);
     expect(find.text('Absensi Saya'), findsOneWidget);
+  });
+
+  testWidgets('YayasanDashboardScreen renders Yayasan identity from session', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'token': 'dummy',
+      'user': jsonEncode({
+        'id': 'u3',
+        'username': 'yayasan.a',
+        'nama': 'Ketua Yayasan A',
+        'role': 'admin',
+        'role_name': 'Admin Yayasan',
+        'jabatan': 'yayasan',
+        'yayasan': 'Yayasan Pendidikan A',
+        'sekolah_id': '',
+      }),
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => SchoolProvider(),
+        child: const MaterialApp(
+          home: YayasanDashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Yayasan Pendidikan A'), findsOneWidget);
+    expect(find.text('Admin Yayasan • Ketua Yayasan A'), findsOneWidget);
   });
 }

@@ -16,6 +16,7 @@ import 'parent_dashboard_screen.dart';
 import 'student_dashboard_screen.dart';
 import 'superadmin/superadmin_dashboard_screen.dart';
 import 'teacher/teacher_dashboard_screen.dart';
+import 'yayasan/yayasan_dashboard_screen.dart';
 
 /// Animated startup splash screen that resolves any existing session
 /// before smoothly transitioning to the target dashboard or login screen.
@@ -121,12 +122,14 @@ class _SplashScreenState extends State<SplashScreen>
         final userMap = Map<String, dynamic>.from(profileRes['data'] as Map);
         await prefs.setString('user', jsonEncode(userMap));
         final role = (userMap['role'] ?? '').toString().toLowerCase();
-        if (mounted && role != 'superadmin') {
+        final isYayasan =
+            (userMap['jabatan'] ?? '').toString().toLowerCase() == 'yayasan';
+        if (mounted && role != 'superadmin' && !isYayasan) {
           await context
               .read<SchoolProvider>()
               .loadSchoolProfile(forceReload: true);
         }
-        return _screenForRole(role);
+        return _screenForRole(role, isYayasan: isYayasan);
       }
 
       await ApiService.logout();
@@ -136,7 +139,7 @@ class _SplashScreenState extends State<SplashScreen>
     return const LoginScreen();
   }
 
-  Widget _screenForRole(String role) {
+  Widget _screenForRole(String role, {bool isYayasan = false}) {
     switch (role.toLowerCase()) {
       case 'siswa':
         return const StudentDashboardScreen();
@@ -146,7 +149,9 @@ class _SplashScreenState extends State<SplashScreen>
         return const TeacherDashboardScreen();
       case 'admin':
       case 'administrator':
-        return const AdminDashboardScreen();
+        return isYayasan
+            ? const YayasanDashboardScreen()
+            : const AdminDashboardScreen();
       case 'superadmin':
         return const SuperadminDashboardScreen();
       default:

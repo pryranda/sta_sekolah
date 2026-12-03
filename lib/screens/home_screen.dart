@@ -8,6 +8,7 @@ import 'parent_dashboard_screen.dart';
 import 'teacher/teacher_dashboard_screen.dart';
 import 'admin/admin_dashboard_screen.dart';
 import 'superadmin/superadmin_dashboard_screen.dart';
+import 'yayasan/yayasan_dashboard_screen.dart';
 import '../widgets/responsive_layout.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String _userName = '';
   String _userRole = '';
+  String _userJabatan = '';
   bool _isLoading = true;
 
   @override
@@ -36,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _userName = user['username'] ?? user['nama'] ?? '';
         _userRole = user['role'] ?? '';
+        _userJabatan = (user['jabatan'] ?? '').toString().toLowerCase();
         _isLoading = false;
       });
       
@@ -64,7 +67,9 @@ class _HomeScreenState extends State<HomeScreen> {
         break;
       case 'admin':
       case 'administrator':
-        dashboard = const AdminDashboardScreen();
+        dashboard = _userJabatan == 'yayasan'
+            ? const YayasanDashboardScreen()
+            : const AdminDashboardScreen();
         break;
       case 'orang_tua':
         dashboard = const ParentDashboardScreen();

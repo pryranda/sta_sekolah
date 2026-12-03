@@ -53,11 +53,13 @@ CREATE TABLE IF NOT EXISTS users (
   nama       VARCHAR(150) DEFAULT NULL,
   email      VARCHAR(120) DEFAULT NULL,
   jabatan    VARCHAR(60)  DEFAULT NULL,
+  yayasan    VARCHAR(150) DEFAULT NULL,
   is_active  TINYINT(1)   DEFAULT 1,
   created_at TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_users_username (username),
   KEY idx_users_sekolah (sekolah_id),
+  KEY idx_users_yayasan (yayasan),
   CONSTRAINT fk_users_sekolah FOREIGN KEY (sekolah_id) REFERENCES sekolah(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 

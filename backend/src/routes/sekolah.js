@@ -6,9 +6,10 @@ const bcrypt = require('bcryptjs');
 const config = require('../config');
 const { query, queryOne, withTransaction } = require('../db');
 const { ok, fail, asyncHandler, uuid, toNum } = require('../utils/helpers');
-const { authenticate, requireRole, forbidKeuangan } = require('../middleware/auth');
+const { authenticate, requireRole, forbidKeuangan, forbidYayasan } = require('../middleware/auth');
 const { uploadLogo } = require('../middleware/upload');
 const { requireScoped } = require('../utils/tenant');
+const { ensureYayasanSchema, normalizeYayasan } = require('../utils/yayasan');
 
 const router = express.Router();
 
@@ -119,7 +120,7 @@ router.get('/info', asyncHandler(async (req, res) => {
 // ====================================================================
 // PUT /api/sekolah/lokasi  (admin sekolah sendiri)
 // ====================================================================
-router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan,
+router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan, forbidYayasan,
   asyncHandler(async (req, res) => {
     await ensureSekolahAttributesSchema();
     const b = req.body || {};
@@ -149,7 +150,7 @@ router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'), forbidKe
 // ====================================================================
 // PUT /api/sekolah/info  (admin sekolah sendiri)
 // ====================================================================
-router.put('/info', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan,
+router.put('/info', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan, forbidYayasan,
   asyncHandler(async (req, res) => {
     await ensureSekolahAttributesSchema();
     const b = req.body || {};
@@ -290,6 +291,139 @@ router.post('/', authenticate, onlySuperadmin, asyncHandler(async (req, res) => 
   }, `Sekolah ${row.nama} berhasil didaftarkan dengan admin "${adminUsername}"`);
 }));
 
+// ====================================================================
+// ADMIN APLIKASI (superadmin) — kelola akun Admin Yayasan
+// Harus didefinisikan sebelum '/:id'.
+// ====================================================================
+
+/** GET /api/sekolah/yayasan/users — daftar akun Admin Yayasan & ringkasan grup yayasan. */
+router.get('/yayasan/users', authenticate, onlySuperadmin, asyncHandler(async (_req, res) => {
+  await Promise.all([ensureSekolahAttributesSchema(), ensureYayasanSchema()]);
+
+  const [users, yayasanGroups, mandiri] = await Promise.all([
+    query(
+      `SELECT id, username, nama, email, yayasan, is_active, created_at
+         FROM users
+        WHERE role = 'admin' AND jabatan = 'yayasan'
+        ORDER BY COALESCE(yayasan, ''), nama, username`
+    ),
+    query(
+      `SELECT TRIM(yayasan) AS yayasan,
+              COUNT(*) AS jumlah_unit,
+              GROUP_CONCAT(DISTINCT NULLIF(TRIM(jenjang), '') ORDER BY jenjang SEPARATOR ', ') AS daftar_jenjang
+         FROM sekolah
+        WHERE yayasan IS NOT NULL AND TRIM(yayasan) <> ''
+        GROUP BY TRIM(yayasan)
+        ORDER BY yayasan`
+    ),
+    queryOne(
+      `SELECT COUNT(*) AS c FROM sekolah WHERE yayasan IS NULL OR TRIM(yayasan) = ''`
+    ),
+  ]);
+
+  return ok(res, {
+    users,
+    yayasan_groups: yayasanGroups.map((g) => ({
+      yayasan: g.yayasan,
+      jumlah_unit: toNum(g.jumlah_unit),
+      daftar_jenjang: g.daftar_jenjang || '',
+    })),
+    sekolah_mandiri_count: toNum(mandiri?.c),
+  }, 'Data admin yayasan berhasil dimuat');
+}));
+
+/** POST /api/sekolah/yayasan/users — buat akun Admin Yayasan baru. */
+router.post('/yayasan/users', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await Promise.all([ensureSekolahAttributesSchema(), ensureYayasanSchema()]);
+  const b = req.body || {};
+
+  const yayasan = normalizeYayasan(b.yayasan);
+  if (!yayasan) return fail(res, 'Nama Yayasan wajib diisi', 400);
+
+  const username = String(b.username || '').trim();
+  const password = String(b.password || '');
+  if (!username) return fail(res, 'Username wajib diisi', 400);
+  if (password.length < 6) return fail(res, 'Password minimal 6 karakter', 400);
+
+  const dup = await queryOne(`SELECT id FROM users WHERE username = ? LIMIT 1`, [username]);
+  if (dup) return fail(res, `Username "${username}" sudah dipakai`, 409);
+
+  const id = uuid();
+  const hash = await bcrypt.hash(password, 10);
+  const nama = String(b.nama || '').trim() || `Admin ${yayasan}`;
+  const email = normalizeYayasan(b.email);
+
+  await query(
+    `INSERT INTO users (id, sekolah_id, username, password, role, role_name, nama, email, jabatan, yayasan)
+     VALUES (?, NULL, ?, ?, 'admin', 'Admin Yayasan', ?, ?, 'yayasan', ?)`,
+    [id, username, hash, nama, email, yayasan]
+  );
+
+  const row = await queryOne(
+    `SELECT id, username, nama, email, yayasan, is_active, created_at FROM users WHERE id = ?`,
+    [id]
+  );
+  return ok(res, row, `Akun Admin Yayasan "${username}" berhasil dibuat untuk ${yayasan}`);
+}));
+
+/** PUT /api/sekolah/yayasan/users/:id — perbarui data/status/password Admin Yayasan. */
+router.put('/yayasan/users/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureYayasanSchema();
+  const row = await queryOne(
+    `SELECT * FROM users WHERE id = ? AND role = 'admin' AND jabatan = 'yayasan' LIMIT 1`,
+    [req.params.id]
+  );
+  if (!row) return fail(res, 'Akun Admin Yayasan tidak ditemukan', 404);
+
+  const b = req.body || {};
+  const sets = [];
+  const vals = [];
+
+  if (b.nama !== undefined) { sets.push('nama = ?'); vals.push(normalizeYayasan(b.nama) || row.nama); }
+  if (b.email !== undefined) { sets.push('email = ?'); vals.push(normalizeYayasan(b.email)); }
+  if (b.yayasan !== undefined) {
+    const yayasan = normalizeYayasan(b.yayasan);
+    if (!yayasan) return fail(res, 'Nama Yayasan tidak boleh kosong', 400);
+    sets.push('yayasan = ?');
+    vals.push(yayasan);
+  }
+  if (b.is_active !== undefined) {
+    sets.push('is_active = ?');
+    vals.push(b.is_active ? 1 : 0);
+  }
+  if (b.password && String(b.password).length >= 6) {
+    const hash = await bcrypt.hash(String(b.password), 10);
+    sets.push('password = ?');
+    vals.push(hash);
+  } else if (b.password) {
+    return fail(res, 'Password baru minimal 6 karakter', 400);
+  }
+
+  if (!sets.length) return fail(res, 'Tidak ada data yang diubah', 400);
+
+  vals.push(row.id);
+  await query(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, vals);
+
+  const updated = await queryOne(
+    `SELECT id, username, nama, email, yayasan, is_active, created_at FROM users WHERE id = ?`,
+    [row.id]
+  );
+  return ok(res, updated, 'Akun Admin Yayasan berhasil diperbarui');
+}));
+
+/** DELETE /api/sekolah/yayasan/users/:id — hapus akun Admin Yayasan. */
+router.delete('/yayasan/users/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
+  await ensureYayasanSchema();
+  const row = await queryOne(
+    `SELECT id, username FROM users WHERE id = ? AND role = 'admin' AND jabatan = 'yayasan' LIMIT 1`,
+    [req.params.id]
+  );
+  if (!row) return fail(res, 'Akun Admin Yayasan tidak ditemukan', 404);
+
+  await query(`DELETE FROM users WHERE id = ?`, [row.id]);
+  return ok(res, null, `Akun Admin Yayasan "${row.username}" berhasil dihapus`);
+}));
+
 /** GET /api/sekolah/:id */
 router.get('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res) => {
   await ensureSekolahAttributesSchema();
@@ -361,6 +495,10 @@ router.delete('/:id', authenticate, onlySuperadmin, asyncHandler(async (req, res
     },
   }, `Sekolah ${row.nama} beserta seluruh datanya telah dihapus`);
 }));
+
+router.STRING_ATTRS = STRING_ATTRS;
+router.ensureSekolahAttributesSchema = ensureSekolahAttributesSchema;
+router.mapSekolah = mapSekolah;
 
 module.exports = router;
 module.exports.mapSekolah = mapSekolah;

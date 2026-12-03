@@ -6,15 +6,15 @@ const { query, queryOne, withTransaction } = require('../db');
 const {
   ok, fail, asyncHandler, uuid, nowDateTimeStr, todayStr, toNum,
 } = require('../utils/helpers');
-const { authenticate, requireRole } = require('../middleware/auth');
+const { authenticate, requireRole, forbidYayasan } = require('../middleware/auth');
 const { uploadBukti } = require('../middleware/upload');
 const { requireScoped } = require('../utils/tenant');
 
 const router = express.Router();
 router.use(authenticate);
 
-const onlyOrtu = requireRole('orang_tua', 'admin');
-const onlyAdmin = requireRole('admin');
+const onlyOrtu = [requireRole('orang_tua', 'admin'), forbidYayasan];
+const onlyAdmin = [requireRole('admin'), forbidYayasan];
 
 // ====================================================================
 // GET /api/spp/parent/tagihan

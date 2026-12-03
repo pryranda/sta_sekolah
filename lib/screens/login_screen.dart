@@ -14,6 +14,7 @@ import 'parent_dashboard_screen.dart';
 import 'student_dashboard_screen.dart';
 import 'superadmin/superadmin_dashboard_screen.dart';
 import 'teacher/teacher_dashboard_screen.dart';
+import 'yayasan/yayasan_dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -135,10 +136,12 @@ class _LoginScreenState extends State<LoginScreen>
         final user = result['data']['user'];
         final userRole =
             (user['role'] ?? user['role_name'] ?? '').toString().toLowerCase();
+        final isYayasan =
+            (user['jabatan'] ?? '').toString().toLowerCase() == 'yayasan';
 
-        // Superadmin tidak terikat satu sekolah, jadi tidak ada profil sekolah
-        // yang perlu dimuat untuknya.
-        if (userRole != 'superadmin' && mounted) {
+        // Superadmin & Admin Yayasan tidak terikat satu sekolah tunggal,
+        // jadi profil sekolah satuan pendidikan tidak dimuat di sini.
+        if (userRole != 'superadmin' && !isYayasan && mounted) {
           await context
               .read<SchoolProvider>()
               .loadSchoolProfile(forceReload: true);
@@ -157,7 +160,9 @@ class _LoginScreenState extends State<LoginScreen>
             break;
           case 'admin':
           case 'administrator':
-            targetScreen = const AdminDashboardScreen();
+            targetScreen = isYayasan
+                ? const YayasanDashboardScreen()
+                : const AdminDashboardScreen();
             break;
           case 'superadmin':
             targetScreen = const SuperadminDashboardScreen();

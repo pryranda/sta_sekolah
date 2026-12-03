@@ -7,13 +7,13 @@ const { query, queryOne, withTransaction } = require('../db');
 const {
   ok, fail, asyncHandler, uuid, toNum, toIntOrNull,
 } = require('../utils/helpers');
-const { authenticate, requireRole } = require('../middleware/auth');
+const { authenticate, requireRole, forbidYayasan } = require('../middleware/auth');
 const { generateJadwal, DEFAULT_CONFIG } = require('../utils/scheduler');
 const { requireScoped } = require('../utils/tenant');
 const { mountSelfAbsensiRoutes } = require('../utils/absensi');
 
 const router = express.Router();
-router.use(authenticate, requireRole('admin'));
+router.use(authenticate, requireRole('admin'), forbidYayasan);
 
 // Akun berjabatan 'keuangan' hanya boleh mengakses ringkasan dashboard, daftar kelas (filter SPP), dan absensi mandiri.
 router.use((req, res, next) => {

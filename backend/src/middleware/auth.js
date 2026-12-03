@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { queryOne } = require('../db');
 const { fail } = require('../utils/helpers');
+const { ensureYayasanSchema } = require('../utils/yayasan');
 
 /**
  * Memverifikasi Bearer token lalu mengisi:
@@ -26,8 +27,10 @@ async function authenticate(req, res, next) {
       return fail(res, 'Token tidak valid atau sudah kedaluwarsa', 401);
     }
 
+    await ensureYayasanSchema();
+
     const user = await queryOne(
-      `SELECT id, sekolah_id, username, role, role_name, nama, email, jabatan, is_active
+      `SELECT id, sekolah_id, username, role, role_name, nama, email, jabatan, yayasan, is_active
          FROM users WHERE id = ? LIMIT 1`,
       [payload.sub]
     );
@@ -82,4 +85,16 @@ function forbidKeuangan(req, res, next) {
   return next();
 }
 
-module.exports = { authenticate, requireRole, forbidKeuangan };
+/** Tolak admin berjabatan 'yayasan' dari endpoint satuan pendidikan tunggal. */
+function forbidYayasan(req, res, next) {
+  if (req.user && req.user.role === 'admin' && req.user.jabatan === 'yayasan') {
+    return fail(
+      res,
+      'Akses ditolak: akun Admin Yayasan mengakses data lintas unit melalui modul Yayasan',
+      403
+    );
+  }
+  return next();
+}
+
+module.exports = { authenticate, requireRole, forbidKeuangan, forbidYayasan };

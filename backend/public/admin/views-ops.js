@@ -736,7 +736,10 @@ window.STA = window.STA || {};
     ].join('');
   }
 
-  function renderSekolahCoreFields(s = {}) {
+  function renderSekolahCoreFields(s = {}, opts = {}) {
+    const yayasanInput = opts.lockYayasan
+      ? `<input name="yayasan" type="text" value="${esc(s.yayasan || '')}" readonly style="background:var(--surface-alt);cursor:not-allowed;" /><small class="hint">Otomatis terikat pada Yayasan Anda.</small>`
+      : `<input name="yayasan" type="text" list="yayasan-suggest-list" placeholder="Kosongkan jika sekolah mandiri / tanpa yayasan" value="${esc(s.yayasan || '')}" />`;
     return `
       <div class="form-group full">
         <label>Logo Sekolah</label>
@@ -760,7 +763,7 @@ window.STA = window.STA || {};
       <div class="form-group"><label>Jenjang Pendidikan</label><select name="jenjang">${renderSelectOptions(JENJANG_OPTS, s.jenjang)}</select></div>
       <div class="form-group"><label>Status Sekolah</label><select name="status_sekolah">${renderSelectOptions(STATUS_OPTS, s.status_sekolah)}</select></div>
       <div class="form-group"><label>Akreditasi</label><select name="akreditasi">${renderSelectOptions(AKREDITASI_OPTS, s.akreditasi)}</select></div>
-      <div class="form-group"><label>Yayasan / Penyelenggara</label><input name="yayasan" type="text" placeholder="Opsional (untuk swasta)" value="${esc(s.yayasan || '')}" /></div>
+      <div class="form-group"><label>Yayasan / Penyelenggara</label>${yayasanInput}</div>
       <div class="form-group"><label>Kepala Sekolah</label><input name="kepala_sekolah" type="text" value="${esc(s.kepala_sekolah || '')}" /></div>
       <div class="form-group"><label>NIP Kepala Sekolah</label><input name="nip_kepala_sekolah" type="text" value="${esc(s.nip_kepala_sekolah || '')}" /></div>
       <div class="form-group"><label>Telepon</label><input name="telepon" type="text" value="${esc(s.telepon || '')}" /></div>
@@ -897,63 +900,82 @@ window.STA = window.STA || {};
   }
 
   // ====================================================================
-  // SUPERADMIN — KELOLA SEKOLAH
+  // SUPERADMIN — KELOLA SEKOLAH & YAYASAN
   // ====================================================================
   async function renderSuperadminSekolah(root) {
-    const [schRes, verRes] = await Promise.all([
+    const [schRes, verRes, yayRes] = await Promise.all([
       apiFetch('/sekolah'),
       apiFetch('/app/version').catch(() => ({ data: {} })),
+      apiFetch('/sekolah/yayasan/users').catch(() => ({ data: { users: [], yayasan_groups: [], sekolah_mandiri_count: 0 } })),
     ]);
     const rows = schRes.data || [];
     const ver = verRes.data || {};
+    const yayData = yayRes.data || {};
+    const yayUsers = yayData.users || [];
+    const yayGroups = yayData.yayasan_groups || [];
+    const mandiriCount = rows.filter((s) => !(s.yayasan || '').trim()).length;
+
+    let filterGroup = '__all__';
+    let searchTerm = '';
+
     root.innerHTML = `
+      <datalist id="yayasan-suggest-list">
+        ${yayGroups.map((g) => `<option value="${esc(g.yayasan)}"></option>`).join('')}
+      </datalist>
+
       <div class="card">
         <div class="toolbar">
-          <h3 class="card-title">Daftar Sekolah Terdaftar (${rows.length})</h3>
+          <div>
+            <h3 class="card-title">Daftar Sekolah Terdaftar (${rows.length})</h3>
+            <div class="hint">${yayGroups.length} yayasan &bull; ${mandiriCount} sekolah mandiri (tanpa yayasan)</div>
+          </div>
           <button id="btn-sa-add" class="btn btn-primary">+ Daftarkan Sekolah Baru</button>
+        </div>
+        <div class="toolbar" style="margin-top:-4px;">
+          <div class="toolbar-filters">
+            <select id="sa-filter-group">
+              <option value="__all__">Semua Sekolah (${rows.length})</option>
+              <option value="__mandiri__">Tanpa Yayasan / Mandiri (${mandiriCount})</option>
+              ${yayGroups.map((g) => `<option value="${esc(g.yayasan)}">Yayasan: ${esc(g.yayasan)} (${esc(g.jumlah_unit)} unit)</option>`).join('')}
+            </select>
+            <input id="sa-filter-search" type="search" placeholder="Cari nama sekolah, NPSN, jenjang..." />
+          </div>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Sekolah</th><th>Atribut</th><th>Siswa</th><th>Guru</th><th>Kelas</th><th>Admin</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Sekolah</th><th>Yayasan &amp; Atribut</th><th>Siswa</th><th>Guru</th><th>Kelas</th><th>Admin</th><th>Aksi</th></tr></thead>
+            <tbody id="sa-school-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <div>
+            <h3 class="card-title">Akun Admin Yayasan (${yayUsers.length})</h3>
+            <div class="hint">Opsional — akun untuk memantau gabungan beberapa jenjang (mis. SD, SMP, SMA) dalam satu yayasan. Sekolah tanpa yayasan tetap berjalan normal tanpa akun ini.</div>
+          </div>
+          <button id="btn-sa-add-yay" class="btn btn-primary">+ Tambah Admin Yayasan</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nama</th><th>Username</th><th>Yayasan</th><th>Email</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
-              ${rows.length ? rows.map((s) => {
-                const metaParts = [
-                  s.npsn ? `NPSN: ${s.npsn}` : '',
-                  s.gugus_sekolah || '',
-                  s.jenjang || '',
-                  s.akreditasi ? `Akreditasi ${s.akreditasi}` : '',
-                ].filter(Boolean);
-                const logoHtml = s.logo_url
-                  ? `<img src="${esc(s.logo_url)}" alt="${esc(s.nama)}" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;" />`
-                  : `<div style="width:40px;height:40px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;">${esc((s.nama || 'S')[0].toUpperCase())}</div>`;
-                return `
-                  <tr>
-                    <td>
-                      <div style="display:flex;align-items:center;gap:10px;">
-                        ${logoHtml}
-                        <div>
-                          <strong>${esc(s.nama)}</strong>
-                          <div class="hint">${esc(s.alamat || '-')}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div>${esc(metaParts.join(' • ') || '-')}</div>
-                      ${s.kepala_sekolah ? `<div class="hint">Kepsek: ${esc(s.kepala_sekolah)}</div>` : ''}
-                    </td>
-                    <td>${esc(s.jumlah_siswa)}</td>
-                    <td>${esc(s.jumlah_guru)}</td>
-                    <td>${esc(s.jumlah_kelas)}</td>
-                    <td>${esc(s.jumlah_admin)}</td>
-                    <td>
-                      <div class="row-actions">
-                        <button class="btn btn-outline btn-sm" data-edit-sch="${esc(s.id)}">Edit</button>
-                        <button class="btn btn-danger-soft btn-sm" data-del-sch="${esc(s.id)}">Hapus</button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('') : '<tr><td colspan="7" class="empty-state">Belum ada sekolah.</td></tr>'}
+              ${yayUsers.length ? yayUsers.map((u) => `
+                <tr>
+                  <td><strong>${esc(u.nama || u.username)}</strong></td>
+                  <td><code>${esc(u.username)}</code></td>
+                  <td><span class="badge badge-blue">${esc(u.yayasan)}</span></td>
+                  <td>${esc(u.email || '-')}</td>
+                  <td><span class="badge ${u.is_active ? 'badge-green' : 'badge-gray'}">${u.is_active ? 'Aktif' : 'Nonaktif'}</span></td>
+                  <td>
+                    <div class="row-actions">
+                      <button class="btn btn-outline btn-sm" data-edit-yay="${esc(u.id)}">Edit</button>
+                      <button class="btn btn-danger-soft btn-sm" data-del-yay="${esc(u.id)}">Hapus</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('') : '<tr><td colspan="6" class="empty-state">Belum ada akun Admin Yayasan. Klik "+ Tambah Admin Yayasan" bila ada yayasan multi-jenjang.</td></tr>'}
             </tbody>
           </table>
         </div>
@@ -971,7 +993,7 @@ window.STA = window.STA || {};
             <div class="form-group"><label>Build Minimum (min_build)</label><input name="min_build" type="number" min="1" value="${esc(ver.min_build ?? 1)}" required /></div>
             <div class="form-group full"><label>URL Play Store (Android)</label><input name="android_url" type="url" value="${esc(ver.android_url || '')}" /></div>
             <div class="form-group full"><label>URL App Store (iOS, opsional)</label><input name="ios_url" type="url" value="${esc(ver.ios_url || '')}" /></div>
-            <div class="form-group full"><label>Catatan Update (release_notes)</label><textarea name="release_notes" placeholder="Perbaikan bug & peningkatan performa...">${esc(ver.release_notes || '')}</textarea></div>
+            <div class="form-group full"><label>Catatan Update (release_notes)</label><textarea name="release_notes" placeholder="Perbaikan bug &amp; peningkatan performa...">${esc(ver.release_notes || '')}</textarea></div>
             <div class="form-group full">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                 <input name="force_update" type="checkbox" ${ver.force_update ? 'checked' : ''} style="width:auto;" />
@@ -983,6 +1005,175 @@ window.STA = window.STA || {};
         </form>
       </div>
     `;
+
+    function renderSchoolTable() {
+      const q = searchTerm.trim().toLowerCase();
+      const filtered = rows.filter((s) => {
+        const yName = (s.yayasan || '').trim();
+        if (filterGroup === '__mandiri__' && yName) return false;
+        if (filterGroup !== '__all__' && filterGroup !== '__mandiri__' && yName.toLowerCase() !== filterGroup.toLowerCase()) {
+          return false;
+        }
+        if (!q) return true;
+        return [s.nama, s.npsn, s.jenjang, s.yayasan, s.alamat, s.kepala_sekolah]
+          .some((v) => String(v || '').toLowerCase().includes(q));
+      });
+
+      const tbody = root.querySelector('#sa-school-tbody');
+      tbody.innerHTML = filtered.length ? filtered.map((s) => {
+        const metaParts = [
+          s.npsn ? `NPSN: ${s.npsn}` : '',
+          s.gugus_sekolah || '',
+          s.jenjang || '',
+          s.akreditasi ? `Akreditasi ${s.akreditasi}` : '',
+        ].filter(Boolean);
+        const yName = (s.yayasan || '').trim();
+        const yayBadge = yName
+          ? `<span class="badge badge-blue" style="margin-bottom:4px;">Yayasan: ${esc(yName)}</span>`
+          : `<span class="badge badge-gray" style="margin-bottom:4px;">Mandiri (Tanpa Yayasan)</span>`;
+        const logoHtml = s.logo_url
+          ? `<img src="${esc(s.logo_url)}" alt="${esc(s.nama)}" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;" />`
+          : `<div style="width:40px;height:40px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;">${esc((s.nama || 'S')[0].toUpperCase())}</div>`;
+        return `
+          <tr>
+            <td>
+              <div style="display:flex;align-items:center;gap:10px;">
+                ${logoHtml}
+                <div>
+                  <strong>${esc(s.nama)}</strong>
+                  <div class="hint">${esc(s.alamat || '-')}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div>${yayBadge}</div>
+              <div>${esc(metaParts.join(' • ') || '-')}</div>
+              ${s.kepala_sekolah ? `<div class="hint">Kepsek: ${esc(s.kepala_sekolah)}</div>` : ''}
+            </td>
+            <td>${esc(s.jumlah_siswa)}</td>
+            <td>${esc(s.jumlah_guru)}</td>
+            <td>${esc(s.jumlah_kelas)}</td>
+            <td>${esc(s.jumlah_admin)}</td>
+            <td>
+              <div class="row-actions">
+                <button class="btn btn-outline btn-sm" data-edit-sch="${esc(s.id)}">Edit</button>
+                <button class="btn btn-danger-soft btn-sm" data-del-sch="${esc(s.id)}">Hapus</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="7" class="empty-state">Tidak ada sekolah yang cocok dengan filter.</td></tr>';
+
+      tbody.querySelectorAll('[data-edit-sch]').forEach((b) => {
+        b.onclick = () => {
+          const s = rows.find((x) => x.id === b.dataset.editSch);
+          if (s) openSekolahModal(s);
+        };
+      });
+
+      tbody.querySelectorAll('[data-del-sch]').forEach((b) => {
+        b.onclick = async () => {
+          const s = rows.find((x) => x.id === b.dataset.delSch);
+          if (!s) return;
+          const typed = window.prompt(`Ketik nama sekolah persis "${s.nama}" untuk menghapus seluruh datanya:`);
+          if (typed !== s.nama) return;
+          try {
+            await apiFetch(`/sekolah/${s.id}`, { method: 'DELETE', body: { konfirmasi: typed } });
+            toast('Sekolah dihapus', 'success');
+            renderSuperadminSekolah(root);
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        };
+      });
+    }
+
+    root.querySelector('#sa-filter-group').onchange = (e) => {
+      filterGroup = e.target.value;
+      renderSchoolTable();
+    };
+    root.querySelector('#sa-filter-search').oninput = (e) => {
+      searchTerm = e.target.value;
+      renderSchoolTable();
+    };
+    renderSchoolTable();
+
+    function openYayasanUserModal(existing = null) {
+      const isEdit = Boolean(existing);
+      const u = existing || {};
+      const wrap = document.createElement('form');
+      wrap.className = 'form-stack';
+      wrap.innerHTML = `
+        <div class="form-grid">
+          <div class="form-group full">
+            <label>Nama Yayasan *</label>
+            <input name="yayasan" type="text" list="yayasan-suggest-list" placeholder="Harus sama dengan kolom Yayasan di Pengaturan Sekolah" value="${esc(u.yayasan || '')}" required />
+            <small class="hint">Akun ini otomatis memantau seluruh unit sekolah yang memiliki nama Yayasan yang sama.</small>
+          </div>
+          <div class="form-group full"><label>Nama Lengkap</label><input name="nama" type="text" placeholder="Contoh: Ketua Yayasan A" value="${esc(u.nama || '')}" /></div>
+          ${!isEdit ? `<div class="form-group"><label>Username Login *</label><input name="username" type="text" placeholder="Contoh: yayasan.a" required /></div>` : ''}
+          <div class="form-group ${isEdit ? 'full' : ''}"><label>${isEdit ? 'Password Baru (kosongkan jika tidak ubah)' : 'Password * (min. 6 karakter)'}</label><input name="password" type="password" ${isEdit ? '' : 'required'} minlength="6" /></div>
+          <div class="form-group full"><label>Email</label><input name="email" type="email" value="${esc(u.email || '')}" /></div>
+          ${isEdit ? `
+            <div class="form-group full">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input name="is_active" type="checkbox" ${u.is_active ? 'checked' : ''} style="width:auto;" />
+                <span>Akun Aktif</span>
+              </label>
+            </div>
+          ` : ''}
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="yay-cancel">Batal</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Simpan Perubahan' : 'Buat Akun Yayasan'}</button>
+        </div>
+      `;
+      wrap.querySelector('#yay-cancel').onclick = closeModal;
+      wrap.onsubmit = async (e) => {
+        e.preventDefault();
+        const body = Object.fromEntries(new FormData(wrap).entries());
+        if (isEdit) {
+          body.is_active = Boolean(wrap.querySelector('[name="is_active"]').checked);
+          if (!body.password) delete body.password;
+        }
+        try {
+          if (isEdit) {
+            await apiFetch(`/sekolah/yayasan/users/${u.id}`, { method: 'PUT', body });
+            toast('Akun Admin Yayasan diperbarui', 'success');
+          } else {
+            await apiFetch('/sekolah/yayasan/users', { method: 'POST', body });
+            toast('Akun Admin Yayasan berhasil dibuat', 'success');
+          }
+          closeModal();
+          renderSuperadminSekolah(root);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+      openModal(isEdit ? `Edit Admin Yayasan — ${u.username}` : 'Tambah Akun Admin Yayasan', wrap);
+    }
+
+    root.querySelector('#btn-sa-add-yay').onclick = () => openYayasanUserModal(null);
+    root.querySelectorAll('[data-edit-yay]').forEach((b) => {
+      b.onclick = () => {
+        const u = yayUsers.find((x) => x.id === b.dataset.editYay);
+        if (u) openYayasanUserModal(u);
+      };
+    });
+    root.querySelectorAll('[data-del-yay]').forEach((b) => {
+      b.onclick = async () => {
+        const u = yayUsers.find((x) => x.id === b.dataset.delYay);
+        if (!u) return;
+        if (!window.confirm(`Hapus akun Admin Yayasan "${u.username}" (${u.yayasan})?`)) return;
+        try {
+          await apiFetch(`/sekolah/yayasan/users/${u.id}`, { method: 'DELETE' });
+          toast('Akun Admin Yayasan dihapus', 'success');
+          renderSuperadminSekolah(root);
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      };
+    });
 
     const verForm = root.querySelector('#sa-ver-form');
     if (verForm) {
@@ -1072,29 +1263,6 @@ window.STA = window.STA || {};
     }
 
     root.querySelector('#btn-sa-add').onclick = () => openSekolahModal(null);
-
-    root.querySelectorAll('[data-edit-sch]').forEach((b) => {
-      b.onclick = () => {
-        const s = rows.find((x) => x.id === b.dataset.editSch);
-        if (s) openSekolahModal(s);
-      };
-    });
-
-    root.querySelectorAll('[data-del-sch]').forEach((b) => {
-      b.onclick = async () => {
-        const s = rows.find((x) => x.id === b.dataset.delSch);
-        if (!s) return;
-        const typed = window.prompt(`Ketik nama sekolah persis "${s.nama}" untuk menghapus seluruh datanya:`);
-        if (typed !== s.nama) return;
-        try {
-          await apiFetch(`/sekolah/${s.id}`, { method: 'DELETE', body: { konfirmasi: typed } });
-          toast('Sekolah dihapus', 'success');
-          renderSuperadminSekolah(root);
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      };
-    });
   }
 
   STA.viewsOps = {
@@ -1103,5 +1271,7 @@ window.STA = window.STA || {};
     renderSpp,
     renderSekolahSettings,
     renderSuperadminSekolah,
+    renderSekolahCoreFields,
+    bindSekolahLogoControls,
   };
 })(window.STA);
