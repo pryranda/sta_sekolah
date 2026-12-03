@@ -174,211 +174,275 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         const SizedBox(height: 20),
                       ],
 
-                      // Section Title - Data Master
-                      const Text(
-                        'Data Master',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                      if (_isKeuangan) ...[
+                        const Text(
+                          'Keuangan & Layanan',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Kelola data utama sekolah',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Menu Grid - Data Master
-                      ResponsiveMenuGrid(
-                        mobileColumns: 2,
-                        tabletColumns: 3,
-                        desktopColumns: 4,
-                        mobileAspectRatio: 1.05,
-                        tabletAspectRatio: 1.2,
-                        desktopAspectRatio: 1.35,
-                        children: [
-                          _buildMenuCard(
-                            icon: Icons.people,
-                            title: 'Kelola Guru',
-                            subtitle: 'Tambah & kelola data guru',
-                            color: Colors.blue,
-                            onTap: () => _navigateTo(const AdminGuruScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.book,
-                            title: 'Mata Pelajaran',
-                            subtitle: 'Kelola data mapel',
-                            color: Colors.green,
-                            onTap: () => _navigateTo(const AdminMapelScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.link,
-                            title: 'Mapping Guru',
-                            subtitle: 'Assign mapel ke guru',
-                            color: Colors.orange,
-                            onTap: () => _navigateTo(const AdminMappingScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.class_,
-                            title: 'Kelas',
-                            subtitle: 'Kelola data kelas',
-                            color: Colors.purple,
-                            onTap: () => _navigateTo(const AdminKelasScreen()),
-                          ),
-                          // ✅ Menu Verifikasi SPP dengan Badge
-                          _buildMenuCardWithBadge(
-                            icon: Icons.verified_user,
-                            title: 'Verifikasi SPP',
-                            subtitle: 'Verifikasi pembayaran SPP',
-                            color: const Color(0xFF7BC8A4),
-                            badgeCount: _isKeuangan ? _pendingVerificationCount : 0,
-                            isLoadingBadge: _isLoadingCount,
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => const AdminSppVerificationScreen()),
-                              ).then((_) {
-                                _loadPendingCount();
-                              });
-                            },
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.school,
-                            title: 'Siswa',
-                            subtitle: 'Kelola data siswa',
-                            color: Colors.teal,
-                            onTap: () => _navigateTo(const AdminSiswaScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.receipt_long,
-                            title: 'Generate SPP',
-                            subtitle: 'Semua jenis sekaligus',
-                            color: Colors.purple,
-                            onTap: () => _navigateTo(const AdminSppGenerateAllScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.bar_chart,
-                            title: 'Laporan Keuangan',
-                            subtitle: 'Dashboard laporan bulanan',
-                            color: Colors.indigo,
-                            onTap: () => _navigateTo(const AdminLaporanKeuanganScreen()),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 28),
-
-                      // Section Title - Akademik
-                      const Text(
-                        'Akademik & Kalender',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Verifikasi pembayaran, tagihan SPP, laporan & absensi',
+                          style: TextStyle(fontSize: 13, color: Colors.grey),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Atur jadwal dan kalender akademik',
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Menu Grid - Akademik
-                      ResponsiveMenuGrid(
-                        mobileColumns: 2,
-                        tabletColumns: 3,
-                        desktopColumns: 4,
-                        mobileAspectRatio: 1.05,
-                        tabletAspectRatio: 1.2,
-                        desktopAspectRatio: 1.35,
-                        children: [
-                          _buildMenuCard(
-                            icon: Icons.calendar_today,
-                            title: 'Jadwal Pelajaran',
-                            subtitle: 'Generate & kelola jadwal',
-                            color: Colors.red,
-                            onTap: () => _navigateTo(const AdminScheduleScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.event,
-                            title: 'Libur Nasional',
-                            subtitle: 'Kalender hari libur',
-                            color: Colors.pink,
-                            onTap: () => _navigateTo(const AdminHolidayScreen()),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.fingerprint,
-                            title: 'Absensi Saya',
-                            subtitle: 'Check-in GPS, izin & riwayat',
-                            color: const Color(0xFF2D65EB),
-                            onTap: () => _navigateTo(
-                              const AbsensiScreen(mode: AbsensiMode.admin),
+                        const SizedBox(height: 14),
+                        ResponsiveMenuGrid(
+                          mobileColumns: 2,
+                          tabletColumns: 3,
+                          desktopColumns: 4,
+                          mobileAspectRatio: 1.05,
+                          tabletAspectRatio: 1.2,
+                          desktopAspectRatio: 1.35,
+                          children: [
+                            _buildMenuCardWithBadge(
+                              icon: Icons.verified_user,
+                              title: 'Verifikasi SPP',
+                              subtitle: 'Verifikasi pembayaran SPP',
+                              color: const Color(0xFF10B981),
+                              badgeCount: _pendingVerificationCount,
+                              isLoadingBadge: _isLoadingCount,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const AdminSppVerificationScreen()),
+                                ).then((_) {
+                                  _loadPendingCount();
+                                });
+                              },
                             ),
-                          ),
-                          _buildMenuCard(
-                            icon: Icons.grade,
-                            title: 'Nilai',
-                            subtitle: 'Kelola nilai siswa',
-                            color: Colors.amber.shade800,
-                            onTap: () => _showComingSoon('Nilai'),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 28),
-
-                      // Section Title - Lainnya
-                      const Text(
-                        'Lainnya',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                            _buildMenuCard(
+                              icon: Icons.receipt_long,
+                              title: 'Generate SPP',
+                              subtitle: 'Semua jenis sekaligus',
+                              color: Colors.purple,
+                              onTap: () => _navigateTo(const AdminSppGenerateAllScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.bar_chart,
+                              title: 'Laporan Keuangan',
+                              subtitle: 'Dashboard laporan bulanan',
+                              color: Colors.indigo,
+                              onTap: () => _navigateTo(const AdminLaporanKeuanganScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.fingerprint,
+                              title: 'Absensi Saya',
+                              subtitle: 'Check-in GPS, izin & riwayat',
+                              color: const Color(0xFF2D65EB),
+                              onTap: () => _navigateTo(
+                                const AbsensiScreen(mode: AbsensiMode.admin),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 24),
+                      ] else ...[
+                        // Section Title - Data Master
+                        const Text(
+                          'Data Master',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Kelola data utama sekolah',
+                          style: TextStyle(fontSize: 13, color: Colors.grey),
+                        ),
+                        const SizedBox(height: 14),
 
-                      // Menu Lainnya (2 kolom di layar lebar, bertumpuk di HP)
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final card1 = _buildWideMenuCard(
-                            icon: Icons.announcement,
-                            title: 'Pengumuman',
-                            subtitle: 'Buat dan kelola pengumuman sekolah',
-                            color: Colors.cyan,
-                            onTap: () => _showComingSoon('Pengumuman'),
-                          );
-                          final card2 = _buildWideMenuCard(
-                            icon: Icons.settings,
-                            title: 'Pengaturan Sekolah',
-                            subtitle: 'Identitas, logo, jam operasional & lokasi sekolah',
-                            color: Colors.grey.shade700,
-                            onTap: () => _navigateTo(const AdminSekolahSettingsScreen()),
-                          );
+                        // Menu Grid - Data Master
+                        ResponsiveMenuGrid(
+                          mobileColumns: 2,
+                          tabletColumns: 3,
+                          desktopColumns: 4,
+                          mobileAspectRatio: 1.05,
+                          tabletAspectRatio: 1.2,
+                          desktopAspectRatio: 1.35,
+                          children: [
+                            _buildMenuCard(
+                              icon: Icons.people,
+                              title: 'Kelola Guru',
+                              subtitle: 'Tambah & kelola data guru',
+                              color: Colors.blue,
+                              onTap: () => _navigateTo(const AdminGuruScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.book,
+                              title: 'Mata Pelajaran',
+                              subtitle: 'Kelola data mapel',
+                              color: Colors.green,
+                              onTap: () => _navigateTo(const AdminMapelScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.link,
+                              title: 'Mapping Guru',
+                              subtitle: 'Assign mapel ke guru',
+                              color: Colors.orange,
+                              onTap: () => _navigateTo(const AdminMappingScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.class_,
+                              title: 'Kelas',
+                              subtitle: 'Kelola data kelas',
+                              color: Colors.purple,
+                              onTap: () => _navigateTo(const AdminKelasScreen()),
+                            ),
+                            _buildMenuCardWithBadge(
+                              icon: Icons.verified_user,
+                              title: 'Verifikasi SPP',
+                              subtitle: 'Verifikasi pembayaran SPP',
+                              color: const Color(0xFF7BC8A4),
+                              badgeCount: 0,
+                              isLoadingBadge: false,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const AdminSppVerificationScreen()),
+                                );
+                              },
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.school,
+                              title: 'Siswa',
+                              subtitle: 'Kelola data siswa',
+                              color: Colors.teal,
+                              onTap: () => _navigateTo(const AdminSiswaScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.receipt_long,
+                              title: 'Generate SPP',
+                              subtitle: 'Semua jenis sekaligus',
+                              color: Colors.purple,
+                              onTap: () => _navigateTo(const AdminSppGenerateAllScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.bar_chart,
+                              title: 'Laporan Keuangan',
+                              subtitle: 'Dashboard laporan bulanan',
+                              color: Colors.indigo,
+                              onTap: () => _navigateTo(const AdminLaporanKeuanganScreen()),
+                            ),
+                          ],
+                        ),
 
-                          if (constraints.maxWidth >= 680) {
-                            return Row(
+                        const SizedBox(height: 28),
+
+                        // Section Title - Akademik
+                        const Text(
+                          'Akademik & Kalender',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Atur jadwal dan kalender akademik',
+                          style: TextStyle(fontSize: 13, color: Colors.grey),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Menu Grid - Akademik
+                        ResponsiveMenuGrid(
+                          mobileColumns: 2,
+                          tabletColumns: 3,
+                          desktopColumns: 4,
+                          mobileAspectRatio: 1.05,
+                          tabletAspectRatio: 1.2,
+                          desktopAspectRatio: 1.35,
+                          children: [
+                            _buildMenuCard(
+                              icon: Icons.calendar_today,
+                              title: 'Jadwal Pelajaran',
+                              subtitle: 'Generate & kelola jadwal',
+                              color: Colors.red,
+                              onTap: () => _navigateTo(const AdminScheduleScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.event,
+                              title: 'Libur Nasional',
+                              subtitle: 'Kalender hari libur',
+                              color: Colors.pink,
+                              onTap: () => _navigateTo(const AdminHolidayScreen()),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.fingerprint,
+                              title: 'Absensi Saya',
+                              subtitle: 'Check-in GPS, izin & riwayat',
+                              color: const Color(0xFF2D65EB),
+                              onTap: () => _navigateTo(
+                                const AbsensiScreen(mode: AbsensiMode.admin),
+                              ),
+                            ),
+                            _buildMenuCard(
+                              icon: Icons.grade,
+                              title: 'Nilai',
+                              subtitle: 'Kelola nilai siswa',
+                              color: Colors.amber.shade800,
+                              onTap: () => _showComingSoon('Nilai'),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 28),
+
+                        // Section Title - Lainnya
+                        const Text(
+                          'Lainnya',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Menu Lainnya (2 kolom di layar lebar, bertumpuk di HP)
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final card1 = _buildWideMenuCard(
+                              icon: Icons.announcement,
+                              title: 'Pengumuman',
+                              subtitle: 'Buat dan kelola pengumuman sekolah',
+                              color: Colors.cyan,
+                              onTap: () => _showComingSoon('Pengumuman'),
+                            );
+                            final card2 = _buildWideMenuCard(
+                              icon: Icons.settings,
+                              title: 'Pengaturan Sekolah',
+                              subtitle: 'Identitas, logo, jam operasional & lokasi sekolah',
+                              color: Colors.grey.shade700,
+                              onTap: () => _navigateTo(const AdminSekolahSettingsScreen()),
+                            );
+
+                            if (constraints.maxWidth >= 680) {
+                              return Row(
+                                children: [
+                                  Expanded(child: card1),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: card2),
+                                ],
+                              );
+                            }
+                            return Column(
                               children: [
-                                Expanded(child: card1),
-                                const SizedBox(width: 12),
-                                Expanded(child: card2),
+                                card1,
+                                const SizedBox(height: 12),
+                                card2,
                               ],
                             );
-                          }
-                          return Column(
-                            children: [
-                              card1,
-                              const SizedBox(height: 12),
-                              card2,
-                            ],
-                          );
-                        },
-                      ),
+                          },
+                        ),
 
-                      const SizedBox(height: 24),
+                        const SizedBox(height: 24),
+                      ],
                     ],
                   ),
                 ),

@@ -70,4 +70,16 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticate, requireRole };
+/** Tolak admin berjabatan 'keuangan' dari endpoint non-keuangan. */
+function forbidKeuangan(req, res, next) {
+  if (req.user && req.user.role === 'admin' && req.user.jabatan === 'keuangan') {
+    return fail(
+      res,
+      'Akses ditolak: akun Keuangan hanya dapat mengakses modul Keuangan/SPP dan absensi mandiri',
+      403
+    );
+  }
+  return next();
+}
+
+module.exports = { authenticate, requireRole, forbidKeuangan };

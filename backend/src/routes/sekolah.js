@@ -6,7 +6,7 @@ const bcrypt = require('bcryptjs');
 const config = require('../config');
 const { query, queryOne, withTransaction } = require('../db');
 const { ok, fail, asyncHandler, uuid, toNum } = require('../utils/helpers');
-const { authenticate, requireRole } = require('../middleware/auth');
+const { authenticate, requireRole, forbidKeuangan } = require('../middleware/auth');
 const { uploadLogo } = require('../middleware/upload');
 const { requireScoped } = require('../utils/tenant');
 
@@ -119,7 +119,7 @@ router.get('/info', asyncHandler(async (req, res) => {
 // ====================================================================
 // PUT /api/sekolah/lokasi  (admin sekolah sendiri)
 // ====================================================================
-router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'),
+router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan,
   asyncHandler(async (req, res) => {
     await ensureSekolahAttributesSchema();
     const b = req.body || {};
@@ -149,7 +149,7 @@ router.put('/lokasi', authenticate, requireRole('admin', 'superadmin'),
 // ====================================================================
 // PUT /api/sekolah/info  (admin sekolah sendiri)
 // ====================================================================
-router.put('/info', authenticate, requireRole('admin', 'superadmin'),
+router.put('/info', authenticate, requireRole('admin', 'superadmin'), forbidKeuangan,
   asyncHandler(async (req, res) => {
     await ensureSekolahAttributesSchema();
     const b = req.body || {};
@@ -183,6 +183,7 @@ router.put('/info', authenticate, requireRole('admin', 'superadmin'),
 router.post('/upload-logo',
   authenticate,
   requireRole('admin', 'superadmin'),
+  forbidKeuangan,
   uploadLogo.fields([{ name: 'logo', maxCount: 1 }, { name: 'file', maxCount: 1 }]),
   asyncHandler(async (req, res) => {
     const f = (req.files?.logo?.[0]) || (req.files?.file?.[0]);

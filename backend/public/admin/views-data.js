@@ -45,6 +45,7 @@ window.STA = window.STA || {};
     ]);
     const d = dashRes.data || {};
     const s = sekolahRes.data;
+    const isKeuangan = STA.state.user?.jabatan === 'keuangan';
     STA.state.pendingCount = Number(d.pembayaran_pending || 0);
     STA.updateSidebarBadges();
 
@@ -54,18 +55,20 @@ window.STA = window.STA || {};
           <div class="stat-label">Siswa Aktif</div>
           <div class="stat-value">${esc(d.total_siswa ?? 0)}</div>
         </div>
-        <div class="stat-card">
-          <div class="stat-label">Guru Aktif</div>
-          <div class="stat-value">${esc(d.total_guru ?? 0)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Jumlah Kelas</div>
-          <div class="stat-value">${esc(d.total_kelas ?? 0)}</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">Mata Pelajaran</div>
-          <div class="stat-value">${esc(d.total_mapel ?? 0)}</div>
-        </div>
+        ${!isKeuangan ? `
+          <div class="stat-card">
+            <div class="stat-label">Guru Aktif</div>
+            <div class="stat-value">${esc(d.total_guru ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Jumlah Kelas</div>
+            <div class="stat-value">${esc(d.total_kelas ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Mata Pelajaran</div>
+            <div class="stat-value">${esc(d.total_mapel ?? 0)}</div>
+          </div>
+        ` : ''}
         <div class="stat-card">
           <div class="stat-label">Verifikasi SPP Pending</div>
           <div class="stat-value" style="color:${d.pembayaran_pending > 0 ? 'var(--danger)' : 'inherit'}">
@@ -76,15 +79,19 @@ window.STA = window.STA || {};
 
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Aksi Cepat Admin</h3>
+          <h3 class="card-title">${isKeuangan ? 'Menu Keuangan & SPP' : 'Aksi Cepat Admin'}</h3>
         </div>
         <div class="quick-actions">
-          <button class="btn btn-primary" data-go="siswa-import">Upload CSV / Excel Siswa</button>
-          <button class="btn btn-soft" data-go="siswa">Kelola Data Siswa</button>
-          <button class="btn btn-outline" data-go="guru">Kelola Data Guru</button>
-          <button class="btn btn-outline" data-go="spp">Verifikasi & Tagihan SPP</button>
-          <button class="btn btn-outline" data-go="jadwal">Atur & Generate Jadwal</button>
-          <button class="btn btn-outline" data-go="sekolah">Pengaturan Sekolah</button>
+          ${isKeuangan ? `
+            <button class="btn btn-primary" data-go="spp">Buka Verifikasi & Tagihan SPP</button>
+          ` : `
+            <button class="btn btn-primary" data-go="siswa-import">Upload CSV / Excel Siswa</button>
+            <button class="btn btn-soft" data-go="siswa">Kelola Data Siswa</button>
+            <button class="btn btn-outline" data-go="guru">Kelola Data Guru</button>
+            <button class="btn btn-outline" data-go="spp">Verifikasi & Tagihan SPP</button>
+            <button class="btn btn-outline" data-go="jadwal">Atur & Generate Jadwal</button>
+            <button class="btn btn-outline" data-go="sekolah">Pengaturan Sekolah</button>
+          `}
         </div>
       </div>
 
@@ -92,7 +99,7 @@ window.STA = window.STA || {};
         <div class="card">
           <div class="card-header">
             <h3 class="card-title">Identitas Sekolah</h3>
-            <button class="btn btn-outline btn-sm" data-go="sekolah">Ubah Pengaturan</button>
+            ${!isKeuangan ? '<button class="btn btn-outline btn-sm" data-go="sekolah">Ubah Pengaturan</button>' : ''}
           </div>
           <div class="form-grid">
             <div><span class="hint">Nama Sekolah</span><div style="font-weight:700;">${esc(s.nama)}</div></div>

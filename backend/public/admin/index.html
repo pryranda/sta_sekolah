@@ -10,40 +10,110 @@
 <body>
   <!-- LOGIN VIEW -->
   <div id="login-view" class="login-page hidden">
-    <div class="login-card">
-      <div class="login-brand">
-        <img src="sta-logo.png" alt="STA" style="width:52px;height:52px;object-fit:contain;border-radius:50%;box-shadow:0 6px 16px rgba(45,101,235,0.22);flex-shrink:0;" />
-        <div>
-          <h1>Panel Web Admin</h1>
-          <p>Kelola data sekolah, upload siswa massal, jadwal, dan SPP</p>
+    <!-- Floating decorative education backdrop -->
+    <div class="edu-bg-layer" aria-hidden="true">
+      <span class="edu-orb edu-orb-1"></span>
+      <span class="edu-orb edu-orb-2"></span>
+      <span class="edu-orb edu-orb-3"></span>
+      <svg class="edu-float edu-float-cap" viewBox="0 0 64 64" fill="none">
+        <path d="M32 10L6 22l26 12 26-12-26-12z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M16 27v14c0 5 7 9 16 9s16-4 16-9V27" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M56 24v16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <svg class="edu-float edu-float-book" viewBox="0 0 64 64" fill="none">
+        <path d="M8 14h18a6 6 0 0 1 6 6v30a4 4 0 0 0-4-4H8V14z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M56 14H38a6 6 0 0 0-6 6v30a4 4 0 0 1 4-4h20V14z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <div class="login-shell">
+      <div class="login-hero">
+        <div class="hero-geo hero-geo-1"></div>
+        <div class="hero-geo hero-geo-2"></div>
+        <div class="hero-top">
+          <div class="hero-logo-ring">
+            <img src="sta-logo.png" alt="Logo Sekolah" class="hero-logo-img" />
+          </div>
+          <span class="hero-pill">
+            <span class="hero-pill-dot"></span>
+            Portal Pendidikan Digital
+          </span>
+          <h1 class="hero-title">System Informasi Sekolah</h1>
+          <p class="hero-subtitle">
+            Kelola administrasi akademik, data guru &amp; siswa, jadwal pelajaran, absensi GPS, hingga keuangan SPP dalam satu sistem terpadu.
+          </p>
         </div>
+
+        <ul class="hero-highlights">
+          <li>
+            <span class="hl-icon">🎓</span>
+            <span>Manajemen Akademik &amp; Data Master Terstruktur</span>
+          </li>
+          <li>
+            <span class="hl-icon">📍</span>
+            <span>Monitoring Jadwal &amp; Absensi Berbasis Lokasi</span>
+          </li>
+          <li>
+            <span class="hl-icon">💳</span>
+            <span>Verifikasi Pembayaran &amp; Laporan Keuangan SPP</span>
+          </li>
+        </ul>
       </div>
 
-      <form id="login-form" class="form-stack">
-        <div class="form-group">
-          <label for="login-username">Username</label>
-          <input id="login-username" type="text" placeholder="admin.sekolah" autocomplete="username" required />
-        </div>
-        <div class="form-group">
-          <label for="login-password">Password</label>
-          <input id="login-password" type="password" placeholder="Masukkan password" autocomplete="current-password" required />
-        </div>
-
-        <details class="api-settings">
-          <summary>Pengaturan Server API</summary>
-          <div class="form-group" style="margin-top: 10px;">
-            <label for="login-api-url">Base URL API</label>
-            <input id="login-api-url" type="url" placeholder="http://103.139.245.242:5001/api" />
-            <small class="hint">Kosongkan / klik reset untuk memakai server bawaan.</small>
+      <div class="login-card">
+        <div class="login-form-header">
+          <span class="login-accent-bar"></span>
+          <div>
+            <h2>Selamat Datang</h2>
+            <p>Masuk ke Panel Web Admin Sekolah</p>
           </div>
-        </details>
+        </div>
 
-        <div id="login-error" class="alert alert-error hidden"></div>
+        <form id="login-form" class="form-stack">
+          <div class="form-group">
+            <label for="login-username">Username</label>
+            <div class="input-icon-wrap">
+              <svg class="input-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                <circle cx="12" cy="7" r="4"/>
+              </svg>
+              <input id="login-username" type="text" placeholder="admin / admin.keuangan" autocomplete="username" required />
+            </div>
+          </div>
 
-        <button id="login-submit" type="submit" class="btn btn-primary btn-block">
-          Masuk ke Panel Admin
-        </button>
-      </form>
+          <div class="form-group">
+            <label for="login-password">Password</label>
+            <div class="input-icon-wrap">
+              <svg class="input-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <input id="login-password" type="password" placeholder="Masukkan password" autocomplete="current-password" required />
+              <button type="button" id="login-toggle-pw" class="pw-toggle-btn" title="Tampilkan/sembunyikan password" aria-label="Tampilkan password">👁</button>
+            </div>
+          </div>
+
+          <details class="api-settings">
+            <summary>Pengaturan Server API</summary>
+            <div class="form-group" style="margin-top: 10px;">
+              <label for="login-api-url">Base URL API</label>
+              <input id="login-api-url" type="url" placeholder="http://103.139.245.242:5001/api" />
+              <small class="hint">Kosongkan / klik reset untuk memakai server bawaan.</small>
+            </div>
+          </details>
+
+          <div id="login-error" class="alert alert-error hidden"></div>
+
+          <button id="login-submit" type="submit" class="btn btn-primary btn-block login-cta">
+            <span>Masuk ke Panel Admin</span>
+            <span class="cta-arrow">→</span>
+          </button>
+        </form>
+
+        <div class="login-footer">
+          © 2026 System Informasi Sekolah · Akses Terlindungi
+        </div>
+      </div>
     </div>
   </div>
 

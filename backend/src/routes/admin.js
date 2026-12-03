@@ -15,6 +15,22 @@ const { mountSelfAbsensiRoutes } = require('../utils/absensi');
 const router = express.Router();
 router.use(authenticate, requireRole('admin'));
 
+// Akun berjabatan 'keuangan' hanya boleh mengakses ringkasan dashboard, daftar kelas (filter SPP), dan absensi mandiri.
+router.use((req, res, next) => {
+  if (req.user?.jabatan !== 'keuangan') return next();
+  const p = req.path;
+  const allowed =
+    (req.method === 'GET' && (p === '/dashboard' || p === '/kelas')) ||
+    p === '/absensi' ||
+    p.startsWith('/absensi/');
+  if (allowed) return next();
+  return fail(
+    res,
+    'Akses ditolak: akun Keuangan tidak diizinkan mengelola data master atau akademik',
+    403
+  );
+});
+
 // ====================================================================
 // GURU
 // ====================================================================

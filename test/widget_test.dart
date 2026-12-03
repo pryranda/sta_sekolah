@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sekolah_app/providers/school_provider.dart';
 import 'package:sekolah_app/screens/absensi_screen.dart';
+import 'package:sekolah_app/screens/admin/admin_dashboard_screen.dart';
 import 'package:sekolah_app/screens/splash_screen.dart';
 import 'package:sekolah_app/screens/teacher/teacher_self_absensi_screen.dart';
 
@@ -78,5 +80,71 @@ void main() {
         tester.widget<AbsensiScreen>(find.byType(AbsensiScreen));
     expect(absensiWidget.mode, AbsensiMode.teacher);
     expect(find.text('Absensi Guru'), findsOneWidget);
+  });
+
+  testWidgets('AdminDashboardScreen restricts keuangan account to finance and self attendance', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'token': 'dummy',
+      'user': jsonEncode({
+        'id': 'u1',
+        'username': 'admin.keuangan',
+        'nama': 'Bendahara',
+        'role': 'admin',
+        'role_name': 'Admin Keuangan',
+        'jabatan': 'keuangan',
+        'sekolah_id': '',
+      }),
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => SchoolProvider(),
+        child: const MaterialApp(
+          home: AdminDashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verifikasi SPP'), findsOneWidget);
+    expect(find.text('Generate SPP'), findsOneWidget);
+    expect(find.text('Laporan Keuangan'), findsOneWidget);
+    expect(find.text('Absensi Saya'), findsOneWidget);
+    expect(find.text('Kelola Guru'), findsNothing);
+    expect(find.text('Pengaturan Sekolah'), findsNothing);
+  });
+
+  testWidgets('AdminDashboardScreen shows full admin menus for kepala_sekolah', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'token': 'dummy',
+      'user': jsonEncode({
+        'id': 'u2',
+        'username': 'admin',
+        'nama': 'Admin Sekolah',
+        'role': 'admin',
+        'role_name': 'Administrator',
+        'jabatan': 'kepala_sekolah',
+        'sekolah_id': '',
+      }),
+    });
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => SchoolProvider(),
+        child: const MaterialApp(
+          home: AdminDashboardScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Guru'), findsOneWidget);
+    expect(find.text('Mata Pelajaran'), findsOneWidget);
+    expect(find.text('Pengaturan Sekolah'), findsOneWidget);
+    expect(find.text('Absensi Saya'), findsOneWidget);
   });
 }

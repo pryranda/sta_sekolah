@@ -34,8 +34,20 @@ window.STA = window.STA || {};
     { id: 'superadmin-sekolah', title: 'Daftar Sekolah', subtitle: 'Kelola multi-sekolah & akun admin', render: () => STA.viewsOps.renderSuperadminSekolah },
   ];
 
+  const KEUANGAN_NAV = [
+    { section: 'Bendahara & Keuangan' },
+    { id: 'dashboard', title: 'Ringkasan Keuangan', subtitle: 'Statistik tagihan & verifikasi SPP', render: () => STA.viewsData.renderDashboard },
+    { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
+  ];
+
+  function isKeuanganUser(user = STA.state.user) {
+    return Boolean(user && user.role === 'admin' && user.jabatan === 'keuangan');
+  }
+
   function getNavList() {
-    return STA.state.user?.role === 'superadmin' ? SUPERADMIN_NAV : ADMIN_NAV;
+    if (STA.state.user?.role === 'superadmin') return SUPERADMIN_NAV;
+    if (isKeuanganUser()) return KEUANGAN_NAV;
+    return ADMIN_NAV;
   }
 
   function buildSidebar() {
@@ -126,7 +138,10 @@ window.STA = window.STA || {};
     document.getElementById('user-name').textContent = user.nama || user.username;
     document.getElementById('user-username').textContent = `@${user.username}`;
     document.getElementById('user-avatar').textContent = (user.nama || user.username || 'A')[0].toUpperCase();
-    document.getElementById('sidebar-user-role').textContent = user.role === 'superadmin' ? 'Admin Aplikasi' : 'Admin Sekolah';
+    document.getElementById('sidebar-user-role').textContent =
+      user.role === 'superadmin'
+        ? 'Admin Aplikasi'
+        : (isKeuanganUser(user) ? 'Admin Keuangan' : 'Admin Sekolah');
     document.getElementById('api-badge').textContent = `API: ${getApiUrl().replace(/^https?:\/\//, '')}`;
 
     if (user.role === 'superadmin') {
@@ -134,7 +149,7 @@ window.STA = window.STA || {};
       STA.navigate('superadmin-sekolah');
     } else {
       STA.loadSchoolHeader();
-      STA.navigate('dashboard');
+      STA.navigate(isKeuanganUser(user) ? 'spp' : 'dashboard');
     }
   }
 
@@ -188,6 +203,16 @@ window.STA = window.STA || {};
       };
       openModal('Ubah Password', wrap);
     };
+
+    const pwToggle = document.getElementById('login-toggle-pw');
+    const pwInput = document.getElementById('login-password');
+    if (pwToggle && pwInput) {
+      pwToggle.onclick = () => {
+        const hidden = pwInput.type === 'password';
+        pwInput.type = hidden ? 'text' : 'password';
+        pwToggle.style.opacity = hidden ? '1' : '0.65';
+      };
+    }
 
     document.getElementById('login-form').onsubmit = async (e) => {
       e.preventDefault();
