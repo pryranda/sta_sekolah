@@ -12,6 +12,52 @@ window.STA = window.STA || {};
     return '<span class="badge badge-gray">Admin</span>';
   }
 
+  function formatSublabel(type, sublabel) {
+    const clean = String(sublabel || '').trim();
+    const role = type === 'siswa' ? 'Siswa' : (type === 'guru' ? 'Guru' : 'Staf');
+    if (!clean || clean.toLowerCase() === role.toLowerCase()) return role;
+    return `${role} - ${clean}`;
+  }
+
+  function faceGuideHtml(id, hintText = 'Posisikan wajah di dalam bingkai') {
+    const safeId = esc(id);
+    const maskId = `mask-${safeId}`;
+    return `
+      <div id="${safeId}" class="face-guide-overlay hidden" aria-hidden="true">
+        <svg class="face-guide-svg" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid meet" focusable="false">
+          <defs>
+            <mask id="${maskId}" maskUnits="userSpaceOnUse" x="-320" y="-240" width="960" height="720">
+              <rect x="-320" y="-240" width="960" height="720" fill="white"></rect>
+              <rect x="72" y="20" width="176" height="186" rx="22" fill="black"></rect>
+            </mask>
+          </defs>
+          <rect class="face-guide-vignette" x="-320" y="-240" width="960" height="720" mask="url(#${maskId})"></rect>
+          <g class="face-guide-shape">
+            <ellipse cx="160" cy="86" rx="40" ry="50"></ellipse>
+            <path d="M 92 194 C 96 163 122 150 160 150 C 198 150 224 163 228 194"></path>
+          </g>
+          <g class="face-guide-corners">
+            <path d="M 72 44 L 72 28 Q 72 20 80 20 L 96 20"></path>
+            <path d="M 224 20 L 240 20 Q 248 20 248 28 L 248 44"></path>
+            <path d="M 72 182 L 72 198 Q 72 206 80 206 L 96 206"></path>
+            <path d="M 224 206 L 240 206 Q 248 206 248 198 L 248 182"></path>
+          </g>
+        </svg>
+        <div class="face-guide-pill" data-guide-hint>${esc(hintText)}</div>
+      </div>
+    `;
+  }
+
+  function setFaceGuideState(el, state, hintText) {
+    if (!el) return;
+    el.classList.toggle('is-matched', state === 'matched');
+    el.classList.toggle('is-unknown', state === 'unknown');
+    if (hintText !== undefined) {
+      const hintEl = el.querySelector('[data-guide-hint]');
+      if (hintEl && hintEl.textContent !== hintText) hintEl.textContent = hintText;
+    }
+  }
+
   async function renderFaceAbsensi(root) {
     let activeTab = 'kiosk';
     let stopScanner = () => {};
@@ -20,10 +66,6 @@ window.STA = window.STA || {};
       stopScanner();
     };
 
-    const sekolahId = STA.state.user?.sekolah_id || '';
-    const kioskQuery = sekolahId ? `?sekolah_id=${encodeURIComponent(sekolahId)}` : '';
-    const kioskHref = `absen${kioskQuery}`;
-
     root.innerHTML = `
       <div class="card">
         <div class="toolbar mb-sm">
@@ -31,15 +73,12 @@ window.STA = window.STA || {};
             <h3 class="card-title">Absensi Wajah (Face Recognition)</h3>
             <div class="hint">Deteksi wajah real-time di browser untuk Check-In &amp; Check-Out siswa, guru, dan staf.</div>
           </div>
-          <div class="toolbar-actions">
-            <a href="${esc(kioskHref)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">${icon('camera', 15)} Buka Mesin Absen ↗</a>
-            <button id="btn-copy-kiosk-url" class="btn btn-outline btn-sm">${icon('copy', 15)} Salin Link Mesin Absen</button>
-          </div>
+          <span class="kiosk-security-badge">${icon('shield', 14)}<span>Terkunci ke Sekolah Anda</span></span>
         </div>
         ${!STA.face.isSecureCameraContext() ? `
           <div class="alert alert-info alert-block">
             <strong>Info Akses Kamera Browser:</strong> Browser modern memblokir kamera live pada HTTP non-localhost (<code>${esc(window.location.origin)}</code>).
-            Gunakan <strong>HTTPS</strong> / <strong>localhost</strong> untuk kamera live otomatis, atau gunakan tombol <strong>Scan / Unggah Foto</strong> yang tetap berfungsi normal.
+            Gunakan <strong>HTTPS</strong> / <strong>localhost</strong> untuk kamera live otomatis, atau gunakan tombol <strong>Scan dari Foto</strong> yang tetap berfungsi normal.
           </div>
         ` : ''}
         <div class="tabs mb-0">
@@ -66,37 +105,74 @@ window.STA = window.STA || {};
     root.querySelectorAll('[data-face-tab]').forEach((b) => {
       b.onclick = () => setTab(b.dataset.faceTab);
     });
-    root.querySelector('#btn-copy-kiosk-url')?.addEventListener('click', async () => {
-      const url = `${window.location.origin}/absen${kioskQuery}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        toast(`Link mesin absen disalin: ${url}`, 'success');
-      } catch {
-        window.prompt('Salin link mesin absen berikut untuk perangkat sekolah:', url);
-      }
-    });
 
     // ==================================================================
     // TAB 1: KIOSK SCANNER
     // ==================================================================
     async function renderKioskTab(box) {
+      const KEY_DEVICE = 'sta_admin_kiosk_device';
+      const FLASH_DURATION_MS = 2800;
+      const SYNC_INTERVAL_MS = 5 * 60 * 1000;
+      const GUIDE_IDLE_HINT = 'Posisikan wajah di dalam bingkai';
+
+      let disposed = false;
       let running = false;
       let timerId = null;
+      let flashTimer = null;
+      let clockInterval = null;
+      let syncInterval = null;
+      let pausedForFlash = false;
       let busySubmit = false;
       let matcher = null;
       let enrolledMap = new Map();
+      let enrolledCount = 0;
       const recentScanAt = new Map();
+      const initialDevice = (localStorage.getItem(KEY_DEVICE) || 'Mesin 1').trim().slice(0, 40) || 'Mesin 1';
 
-      stopScanner = () => {
+      function hideFlashOverlay() {
+        if (flashTimer) {
+          clearTimeout(flashTimer);
+          flashTimer = null;
+        }
+        pausedForFlash = false;
+        const overlay = box.querySelector('#kiosk-flash-overlay');
+        if (overlay) overlay.classList.add('hidden');
+        const guide = box.querySelector('#kiosk-face-guide');
+        if (guide && running) {
+          setFaceGuideState(guide, '', GUIDE_IDLE_HINT);
+          guide.classList.remove('hidden');
+        }
+      }
+
+      function stopCameraStream() {
         running = false;
         if (timerId) {
           clearTimeout(timerId);
           timerId = null;
         }
+        hideFlashOverlay();
         const vid = box.querySelector('#kiosk-video');
         const cvs = box.querySelector('#kiosk-overlay');
+        const guide = box.querySelector('#kiosk-face-guide');
         STA.face.stopCamera(vid);
         STA.face.clearCanvas(cvs);
+        if (guide) {
+          guide.classList.add('hidden');
+          setFaceGuideState(guide, '', GUIDE_IDLE_HINT);
+        }
+      }
+
+      stopScanner = () => {
+        disposed = true;
+        stopCameraStream();
+        if (clockInterval) {
+          clearInterval(clockInterval);
+          clockInterval = null;
+        }
+        if (syncInterval) {
+          clearInterval(syncInterval);
+          syncInterval = null;
+        }
       };
 
       box.innerHTML = `
@@ -105,19 +181,24 @@ window.STA = window.STA || {};
             <div class="toolbar">
               <div>
                 <h3 class="card-title">Kamera Scanner Wajah</h3>
-                <div class="hint" id="kiosk-model-status">Memuat data wajah terdaftar...</div>
+                <div class="hint" id="kiosk-last-sync">Memuat data wajah terdaftar...</div>
               </div>
               <div class="toolbar-actions">
-                <button id="kiosk-toggle-cam" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
-                <button id="kiosk-photo-btn" class="btn btn-outline">${icon('upload', 16)} Scan dari Foto</button>
+                <button id="kiosk-toggle-cam" type="button" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
+                <button id="kiosk-photo-btn" type="button" class="btn btn-outline">${icon('upload', 16)} Scan dari Foto</button>
                 <input id="kiosk-photo-input" type="file" accept="image/*" capture="user" class="hidden" />
-                <button id="kiosk-fullscreen" class="btn btn-outline btn-sm" title="Layar Penuh">${icon('fullscreen', 16)} Layar Penuh</button>
+                <button id="kiosk-sync-btn" type="button" class="btn btn-outline btn-sm" title="Sinkronkan daftar wajah terbaru">${icon('history', 15)} Sinkron Wajah</button>
+                <button id="kiosk-fullscreen" type="button" class="btn btn-outline btn-sm" title="Layar Penuh">${icon('fullscreen', 15)} Layar Penuh</button>
               </div>
             </div>
 
             <div class="face-controls-bar">
               <div class="form-group">
-                <label>Mode Absensi</label>
+                <label for="kiosk-device-name">Nama Mesin</label>
+                <input id="kiosk-device-name" type="text" maxlength="40" value="${esc(initialDevice)}" placeholder="Contoh: Mesin 1 - Gerbang" />
+              </div>
+              <div class="form-group">
+                <label for="kiosk-mode">Mode Absensi</label>
                 <select id="kiosk-mode">
                   <option value="auto">Otomatis (Masuk / Pulang)</option>
                   <option value="checkin">Hanya Check-In (Masuk)</option>
@@ -125,7 +206,7 @@ window.STA = window.STA || {};
                 </select>
               </div>
               <div class="form-group">
-                <label>Target Peserta</label>
+                <label for="kiosk-target">Target Peserta</label>
                 <select id="kiosk-target">
                   <option value="">Semua (Siswa, Guru &amp; Staf)</option>
                   <option value="siswa">Siswa Saja</option>
@@ -134,7 +215,7 @@ window.STA = window.STA || {};
                 </select>
               </div>
               <div class="form-group">
-                <label>Batas Kemiripan (<span id="kiosk-th-label" class="text-mono">0.48</span>)</label>
+                <label for="kiosk-threshold">Batas Kemiripan (<span id="kiosk-th-label" class="text-mono">0.48</span>)</label>
                 <input id="kiosk-threshold" type="range" min="0.38" max="0.58" step="0.02" value="0.48" />
               </div>
               <div class="form-group form-group-end">
@@ -145,12 +226,30 @@ window.STA = window.STA || {};
               </div>
             </div>
 
+            <div class="kiosk-stage-top">
+              <div id="kiosk-status-pill" class="kiosk-status-pill is-loading">Memuat model AI...</div>
+              <div id="kiosk-live-clock" class="kiosk-live-clock" aria-live="off">--:--:--</div>
+            </div>
+
             <div class="face-video-wrap" id="kiosk-video-wrap">
               <video id="kiosk-video" autoplay muted playsinline></video>
+              ${faceGuideHtml('kiosk-face-guide', GUIDE_IDLE_HINT)}
               <canvas id="kiosk-overlay"></canvas>
               <div class="face-video-placeholder" id="kiosk-placeholder">
                 ${icon('camera', 40)}
-                <div>Klik <strong>Mulai Kamera</strong> untuk menjalankan scanner wajah, atau gunakan <strong>Scan dari Foto</strong>.</div>
+                <div>Klik <strong>Mulai Kamera</strong> untuk menjalankan scanner wajah kontinu, atau gunakan <strong>Scan dari Foto</strong>.</div>
+              </div>
+              <div id="kiosk-flash-overlay" class="kiosk-flash-overlay hidden" role="status" aria-live="polite">
+                <div id="kiosk-flash-icon" class="kiosk-flash-icon"></div>
+                <div class="kiosk-flash-body">
+                  <div class="kiosk-flash-top">
+                    <span id="kiosk-flash-action" class="badge badge-green">Check-In Tercatat</span>
+                    <span id="kiosk-flash-conf" class="kiosk-flash-conf text-mono"></span>
+                  </div>
+                  <div id="kiosk-flash-name" class="kiosk-flash-name">-</div>
+                  <div id="kiosk-flash-sub" class="kiosk-flash-sub">-</div>
+                  <div id="kiosk-flash-meta" class="kiosk-flash-meta"></div>
+                </div>
               </div>
             </div>
 
@@ -163,7 +262,7 @@ window.STA = window.STA || {};
                 <h3 class="card-title">Aktivitas Hari Ini</h3>
                 <div class="hint" id="kiosk-today-summary">Memuat...</div>
               </div>
-              <button id="kiosk-refresh-today" class="btn btn-outline btn-sm">Segarkan</button>
+              <button id="kiosk-refresh-today" type="button" class="btn btn-outline btn-sm">Segarkan</button>
             </div>
             <div id="kiosk-today-feed" class="face-feed-list">
               <div class="empty-state">Memuat log...</div>
@@ -174,12 +273,51 @@ window.STA = window.STA || {};
 
       const vid = box.querySelector('#kiosk-video');
       const cvs = box.querySelector('#kiosk-overlay');
+      const guideEl = box.querySelector('#kiosk-face-guide');
       const placeholder = box.querySelector('#kiosk-placeholder');
-      const statusEl = box.querySelector('#kiosk-model-status');
+      const lastSyncEl = box.querySelector('#kiosk-last-sync');
+      const statusPillEl = box.querySelector('#kiosk-status-pill');
+      const clockEl = box.querySelector('#kiosk-live-clock');
       const bannerEl = box.querySelector('#kiosk-result-banner');
       const thSlider = box.querySelector('#kiosk-threshold');
       const thLabel = box.querySelector('#kiosk-th-label');
       const targetSel = box.querySelector('#kiosk-target');
+      const deviceInput = box.querySelector('#kiosk-device-name');
+      const syncBtn = box.querySelector('#kiosk-sync-btn');
+      const flashOverlayEl = box.querySelector('#kiosk-flash-overlay');
+      const flashIconEl = box.querySelector('#kiosk-flash-icon');
+      const flashActionEl = box.querySelector('#kiosk-flash-action');
+      const flashConfEl = box.querySelector('#kiosk-flash-conf');
+      const flashNameEl = box.querySelector('#kiosk-flash-name');
+      const flashSubEl = box.querySelector('#kiosk-flash-sub');
+      const flashMetaEl = box.querySelector('#kiosk-flash-meta');
+
+      function getDeviceName() {
+        return deviceInput.value.trim().slice(0, 40) || 'Mesin 1';
+      }
+
+      function setStatusPill(text, tone = 'loading') {
+        statusPillEl.textContent = text;
+        statusPillEl.className = `kiosk-status-pill is-${tone}`;
+      }
+
+      function refreshStatusPill() {
+        if (running) {
+          setStatusPill(
+            enrolledCount
+              ? `Siap Memindai · ${enrolledCount} wajah terdaftar`
+              : 'Belum ada wajah terdaftar',
+            enrolledCount ? 'ready' : 'warning'
+          );
+        } else {
+          setStatusPill(
+            enrolledCount
+              ? `Kamera Dijeda · ${enrolledCount} wajah terdaftar`
+              : 'Belum ada wajah terdaftar',
+            enrolledCount ? 'paused' : 'warning'
+          );
+        }
+      }
 
       function showBanner(type, title, detail) {
         bannerEl.className = `face-result-banner ${type}`;
@@ -187,24 +325,85 @@ window.STA = window.STA || {};
         bannerEl.classList.remove('hidden');
       }
 
-      async function loadDescriptorsAndModels() {
+      function showFlashOverlay({ tone, actionLabel, name, sublabel, confidence, row, message }) {
+        if (disposed) return;
+        if (flashTimer) clearTimeout(flashTimer);
+        pausedForFlash = true;
+        STA.face.clearCanvas(cvs);
+        guideEl.classList.add('hidden');
+        bannerEl.classList.add('hidden');
+
+        const iconName = tone === 'success' ? 'check' : (tone === 'error' ? 'x' : 'clock');
+        const badgeClass = tone === 'success' ? 'badge-green' : (tone === 'error' ? 'badge-red' : 'badge-blue');
+
+        flashOverlayEl.className = `kiosk-flash-overlay is-${tone}`;
+        flashIconEl.innerHTML = icon(iconName, 26);
+        flashActionEl.className = `badge ${badgeClass}`;
+        flashActionEl.textContent = actionLabel;
+        flashConfEl.textContent = Number.isFinite(confidence) ? `${confidence}% cocok` : '';
+        flashNameEl.textContent = name || '-';
+        flashSubEl.textContent = sublabel || '';
+
+        const metaParts = [];
+        if (row && row.jam_masuk) {
+          metaParts.push(`<span class="kiosk-flash-chip text-mono">Masuk ${esc(formatTime(row.jam_masuk))}</span>`);
+        }
+        if (row && row.jam_pulang) {
+          metaParts.push(`<span class="kiosk-flash-chip text-mono">Pulang ${esc(formatTime(row.jam_pulang))}</span>`);
+        }
+        if (row && row.jam_masuk) {
+          metaParts.push(row.is_terlambat
+            ? '<span class="badge badge-yellow">Terlambat</span>'
+            : '<span class="badge badge-green">Tepat Waktu</span>');
+        }
+        if (message && (!row || tone !== 'success')) {
+          metaParts.push(`<span class="kiosk-flash-msg">${esc(message)}</span>`);
+        }
+        flashMetaEl.innerHTML = metaParts.join('');
+
+        flashTimer = setTimeout(() => {
+          hideFlashOverlay();
+        }, FLASH_DURATION_MS);
+      }
+
+      function startClock() {
+        const tick = () => {
+          const now = new Date();
+          const p = (n) => String(n).padStart(2, '0');
+          clockEl.textContent = `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
+        };
+        tick();
+        clockInterval = setInterval(tick, 1000);
+      }
+
+      async function loadDescriptorsAndModels({ silent = false } = {}) {
+        if (!silent) setStatusPill('Memuat model AI...', 'loading');
         const targetType = targetSel.value;
         const q = targetType ? `?person_type=${encodeURIComponent(targetType)}` : '';
         const [descRes] = await Promise.all([
           apiFetch(`/face/admin/descriptors${q}`),
-          STA.face.ensureLoaded((msg) => { statusEl.textContent = msg; }),
+          STA.face.ensureLoaded((msg) => {
+            if (!silent && !disposed) setStatusPill(msg, 'loading');
+          }),
         ]);
+        if (disposed) return;
+
         const list = descRes.data || [];
         enrolledMap = new Map(list.map((item) => [`${item.person_type}:${item.person_id}`, item]));
+        enrolledCount = list.length;
         matcher = STA.face.buildMatcher(list, Number(thSlider.value));
-        statusEl.textContent = list.length
-          ? `Siap memindai — ${list.length} wajah terdaftar aktif.`
+
+        const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        lastSyncEl.textContent = list.length
+          ? `Sinkron wajah: ${nowStr} (${list.length} peserta aktif)`
           : 'Belum ada wajah terdaftar. Daftarkan di tab "Pendaftaran Wajah".';
+        refreshStatusPill();
       }
 
       async function loadTodayFeed() {
         try {
           const res = await apiFetch('/face/admin/today');
+          if (disposed) return;
           const d = res.data || {};
           const r = d.ringkasan || {};
           box.querySelector('#kiosk-today-summary').textContent =
@@ -228,16 +427,17 @@ window.STA = window.STA || {};
         }
       }
 
-      async function submitMatch(person, descriptor, confidence) {
-        if (busySubmit) return;
+      async function submitMatch(person, descriptor, confidence, { bypassCooldown = false } = {}) {
+        if (busySubmit || disposed) return;
         const key = `${person.person_type}:${person.person_id}`;
         const lastMs = recentScanAt.get(key) || 0;
-        if (Date.now() - lastMs < 12000) return;
+        if (!bypassCooldown && Date.now() - lastMs < 12000) return;
 
         busySubmit = true;
         recentScanAt.set(key, Date.now());
         try {
           const pos = await STA.face.getOptionalPosition();
+          if (disposed) return;
           const res = await apiFetch('/face/admin/attendance', {
             method: 'POST',
             body: {
@@ -245,46 +445,73 @@ window.STA = window.STA || {};
               person_id: person.person_id,
               descriptor,
               mode: box.querySelector('#kiosk-mode').value,
-              threshold: Number(thSlider.value) + 0.05,
+              threshold: Math.min(0.65, Number(thSlider.value) + 0.05),
+              device_name: getDeviceName(),
               ...pos,
             },
           });
+          if (disposed) return;
           const data = res.data || {};
+          const resolvedPerson = data.person || person;
           if (box.querySelector('#kiosk-sound').checked) STA.face.playChime(true);
-          showBanner(
-            data.skipped ? 'info' : 'success',
-            `${person.nama} (${confidence}% cocok)`,
-            res.message || data.message || 'Absensi tercatat'
-          );
+
+          let actionLabel = 'Absensi Tercatat';
+          if (data.action === 'checkin') actionLabel = 'Check-In Tercatat';
+          else if (data.action === 'checkout') actionLabel = 'Check-Out Tercatat';
+          else if (data.action === 'already_checked_in') actionLabel = 'Sudah Check-In';
+          else if (data.action === 'already_completed') actionLabel = 'Absensi Hari Ini Lengkap';
+
+          showFlashOverlay({
+            tone: data.skipped ? 'info' : 'success',
+            actionLabel,
+            name: resolvedPerson.nama,
+            sublabel: formatSublabel(resolvedPerson.person_type, resolvedPerson.sublabel),
+            confidence: data.confidence ?? confidence,
+            row: data.row || null,
+            message: res.message || data.message || 'Absensi tercatat',
+          });
           await loadTodayFeed();
         } catch (err) {
+          if (disposed) return;
           if (box.querySelector('#kiosk-sound').checked) STA.face.playChime(false);
-          showBanner('error', `${person.nama}`, err.message || 'Gagal mencatat absensi');
+          showFlashOverlay({
+            tone: 'error',
+            actionLabel: 'Absensi Ditolak',
+            name: person.nama,
+            sublabel: formatSublabel(person.person_type, person.sublabel),
+            confidence,
+            row: null,
+            message: err.message || 'Gagal mencatat absensi',
+          });
         } finally {
           busySubmit = false;
         }
       }
 
       async function scanLoop() {
-        if (!running) return;
+        if (!running || disposed) return;
         try {
-          if (vid.readyState >= 2) {
+          if (!pausedForFlash && !busySubmit && vid.readyState >= 2) {
             const detected = await STA.face.detectSingleDescriptor(vid, 320);
-            if (!running) return;
+            if (!running || disposed) return;
             if (!detected) {
               STA.face.clearCanvas(cvs);
+              setFaceGuideState(guideEl, '', GUIDE_IDLE_HINT);
             } else if (!matcher) {
-              STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Belum ada wajah terdaftar', color: '#f59e0b' });
+              STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Belum ada wajah terdaftar', color: '#D97706' });
+              setFaceGuideState(guideEl, '', 'Belum ada wajah terdaftar');
             } else {
               const match = matcher.findBestMatch(detected.rawDescriptor);
               if (match.label === 'unknown') {
-                STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Wajah tidak dikenali', color: '#ef4444' });
+                STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Wajah tidak dikenali', color: '#DC2626' });
+                setFaceGuideState(guideEl, 'unknown', 'Wajah belum terdaftar');
               } else {
                 const person = enrolledMap.get(match.label);
                 const conf = STA.face.distanceToConfidence(match.distance);
+                setFaceGuideState(guideEl, 'matched', 'Wajah dikenali — memproses...');
                 STA.face.drawDetectionBox(cvs, vid, detected, {
                   label: `${person ? person.nama : match.label} (${conf}%)`,
-                  color: '#16a34a',
+                  color: '#16A34A',
                 });
                 if (person) {
                   await submitMatch(person, detected.descriptor, conf);
@@ -295,7 +522,7 @@ window.STA = window.STA || {};
         } catch {
           // Lanjutkan loop frame berikutnya
         }
-        if (running) {
+        if (running && !disposed) {
           timerId = setTimeout(scanLoop, 380);
         }
       }
@@ -303,26 +530,38 @@ window.STA = window.STA || {};
       const toggleBtn = box.querySelector('#kiosk-toggle-cam');
       toggleBtn.onclick = async () => {
         if (running) {
-          stopScanner();
+          stopCameraStream();
           placeholder.classList.remove('hidden');
           toggleBtn.innerHTML = `${icon('camera', 16)} Mulai Kamera`;
           toggleBtn.className = 'btn btn-primary';
+          refreshStatusPill();
           return;
         }
         try {
           toggleBtn.disabled = true;
-          await loadDescriptorsAndModels();
+          bannerEl.classList.add('hidden');
+          if (!enrolledMap.size) await loadDescriptorsAndModels();
+          if (disposed) return;
           await STA.face.startCamera(vid);
+          if (disposed) {
+            STA.face.stopCamera(vid);
+            return;
+          }
           placeholder.classList.add('hidden');
+          setFaceGuideState(guideEl, '', GUIDE_IDLE_HINT);
+          guideEl.classList.remove('hidden');
           running = true;
           toggleBtn.innerHTML = `${icon('x', 16)} Hentikan Kamera`;
           toggleBtn.className = 'btn btn-danger';
+          refreshStatusPill();
           scanLoop();
         } catch (err) {
+          if (disposed) return;
           toast(err.message, 'error');
           showBanner('error', 'Kamera Tidak Dapat Dibuka', err.message);
+          setStatusPill('Kamera belum aktif', 'paused');
         } finally {
-          toggleBtn.disabled = false;
+          if (!disposed) toggleBtn.disabled = false;
         }
       };
 
@@ -333,21 +572,41 @@ window.STA = window.STA || {};
         photoInput.value = '';
         if (!file) return;
         try {
-          await loadDescriptorsAndModels();
+          if (!matcher) await loadDescriptorsAndModels();
+          if (disposed) return;
           if (!matcher) throw new Error('Belum ada wajah terdaftar untuk dicocokkan.');
           const detected = await STA.face.detectDescriptorFromFile(file);
           const match = matcher.findBestMatch(detected.rawDescriptor);
           if (match.label === 'unknown') {
             if (box.querySelector('#kiosk-sound').checked) STA.face.playChime(false);
-            showBanner('error', 'Tidak Dikenali', 'Wajah pada foto tidak cocok dengan peserta terdaftar.');
+            showFlashOverlay({
+              tone: 'error',
+              actionLabel: 'Tidak Dikenali',
+              name: 'Wajah Tidak Cocok',
+              sublabel: 'Foto tidak cocok dengan peserta terdaftar',
+              confidence: null,
+              row: null,
+              message: 'Pastikan wajah peserta sudah terdaftar di tab Pendaftaran Wajah.',
+            });
             return;
           }
           const person = enrolledMap.get(match.label);
           const conf = STA.face.distanceToConfidence(match.distance);
-          recentScanAt.delete(`${person.person_type}:${person.person_id}`);
-          await submitMatch(person, detected.descriptor, conf);
+          await submitMatch(person, detected.descriptor, conf, { bypassCooldown: true });
         } catch (err) {
           toast(err.message, 'error');
+        }
+      };
+
+      syncBtn.onclick = async () => {
+        syncBtn.disabled = true;
+        try {
+          await loadDescriptorsAndModels();
+          if (!disposed) toast(`Data wajah disinkronkan (${enrolledCount} peserta)`, 'success');
+        } catch (err) {
+          if (!disposed) toast(err.message || 'Gagal sinkronisasi wajah', 'error');
+        } finally {
+          if (!disposed) syncBtn.disabled = false;
         }
       };
 
@@ -360,6 +619,15 @@ window.STA = window.STA || {};
         }
       };
 
+      deviceInput.oninput = () => {
+        localStorage.setItem(KEY_DEVICE, getDeviceName());
+      };
+      deviceInput.onchange = () => {
+        const val = getDeviceName();
+        deviceInput.value = val;
+        localStorage.setItem(KEY_DEVICE, val);
+      };
+
       thSlider.oninput = () => {
         thLabel.textContent = Number(thSlider.value).toFixed(2);
         if (enrolledMap.size) {
@@ -369,8 +637,18 @@ window.STA = window.STA || {};
       targetSel.onchange = () => loadDescriptorsAndModels().catch((err) => toast(err.message, 'error'));
       box.querySelector('#kiosk-refresh-today').onclick = loadTodayFeed;
 
+      startClock();
+      syncInterval = setInterval(() => {
+        if (!disposed) loadDescriptorsAndModels({ silent: true }).catch(() => {});
+      }, SYNC_INTERVAL_MS);
+
       await Promise.all([
-        loadDescriptorsAndModels().catch((err) => { statusEl.textContent = err.message; }),
+        loadDescriptorsAndModels().catch((err) => {
+          if (!disposed) {
+            lastSyncEl.textContent = err.message;
+            setStatusPill('Gagal memuat data wajah', 'warning');
+          }
+        }),
         loadTodayFeed(),
       ]);
     }
@@ -504,13 +782,16 @@ window.STA = window.STA || {};
       }
 
       function openEnrollModal(person) {
+        const GUIDE_IDLE_HINT = 'Posisikan wajah lurus di dalam bingkai';
         const samples = [];
+        let guidePulseTimer = null;
         const wrap = document.createElement('div');
         wrap.className = 'form-stack';
         wrap.innerHTML = `
           <div class="hint">Ambil <strong>1 hingga 3 sampel wajah</strong> (hadap depan, sedikit ke kiri/kanan) untuk akurasi optimal.</div>
           <div class="face-video-wrap face-video-compact">
             <video id="en-modal-vid" autoplay muted playsinline></video>
+            ${faceGuideHtml('en-modal-face-guide', GUIDE_IDLE_HINT)}
             <canvas id="en-modal-cvs"></canvas>
           </div>
           <div id="en-modal-status" class="hint">Menyalakan kamera...</div>
@@ -522,6 +803,7 @@ window.STA = window.STA || {};
 
         const vid = wrap.querySelector('#en-modal-vid');
         const cvs = wrap.querySelector('#en-modal-cvs');
+        const guideEl = wrap.querySelector('#en-modal-face-guide');
         const stEl = wrap.querySelector('#en-modal-status');
         const capBtn = wrap.querySelector('#en-capture');
         const saveBtn = wrap.querySelector('#en-save');
@@ -530,6 +812,10 @@ window.STA = window.STA || {};
 
         const obs = new MutationObserver(() => {
           if (document.getElementById('modal-root').classList.contains('hidden')) {
+            if (guidePulseTimer) {
+              clearTimeout(guidePulseTimer);
+              guidePulseTimer = null;
+            }
             STA.face.stopCamera(vid);
             obs.disconnect();
           }
@@ -538,7 +824,9 @@ window.STA = window.STA || {};
 
         Promise.all([
           STA.face.ensureLoaded((m) => { stEl.textContent = m; }),
-          STA.face.startCamera(vid),
+          STA.face.startCamera(vid).then(() => {
+            guideEl.classList.remove('hidden');
+          }),
         ]).then(() => {
           stEl.textContent = 'Kamera siap. Posisikan wajah di tengah frame lalu klik Ambil Sampel.';
           capBtn.disabled = false;
@@ -558,6 +846,12 @@ window.STA = window.STA || {};
             STA.face.drawDetectionBox(cvs, vid, det, { label: `Sampel ${samples.length + 1} OK`, color: '#16a34a' });
             samples.push(det.descriptor);
             STA.face.playChime(true);
+            if (guidePulseTimer) clearTimeout(guidePulseTimer);
+            setFaceGuideState(guideEl, 'matched', `Sampel ${samples.length}/3 terekam`);
+            guidePulseTimer = setTimeout(() => {
+              setFaceGuideState(guideEl, '', GUIDE_IDLE_HINT);
+              guidePulseTimer = null;
+            }, 1200);
             capBtn.textContent = `Ambil Sampel Wajah (${samples.length}/3)`;
             saveBtn.disabled = false;
             stEl.textContent = `${samples.length} sampel terekam. ${samples.length < 3 ? 'Bisa ambil lagi atau langsung Simpan.' : 'Maksimal 3 sampel tercapai, silakan Simpan.'}`;
@@ -574,6 +868,10 @@ window.STA = window.STA || {};
               method: 'POST',
               body: { person_type: person.person_type, person_id: person.person_id, descriptors: samples },
             });
+            if (guidePulseTimer) {
+              clearTimeout(guidePulseTimer);
+              guidePulseTimer = null;
+            }
             STA.face.stopCamera(vid);
             closeModal();
             toast(saved.message || 'Wajah berhasil disimpan', 'success');
@@ -649,6 +947,7 @@ window.STA = window.STA || {};
   // SELF-SERVICE: FOTO WAJAH PEMBANDING SISWA / GURU / STAF DI PORTAL
   // ====================================================================
   async function renderSelfFaceAbsensi(root) {
+    const SELF_GUIDE_IDLE_HINT = 'Posisikan wajah lurus di dalam bingkai';
     let running = false;
     let timerId = null;
     let reEnrollMode = false;
@@ -662,8 +961,13 @@ window.STA = window.STA || {};
       }
       const vid = root.querySelector('#self-video');
       const cvs = root.querySelector('#self-overlay');
+      const guide = root.querySelector('#self-face-guide');
       STA.face.stopCamera(vid);
       STA.face.clearCanvas(cvs);
+      if (guide) {
+        guide.classList.add('hidden');
+        setFaceGuideState(guide, '', SELF_GUIDE_IDLE_HINT);
+      }
     }
 
     STA.activeCleanup = stopCam;
@@ -730,7 +1034,7 @@ window.STA = window.STA || {};
                 <div class="self-enrolled-content">
                   <h4 class="self-enrolled-title">Foto Wajah Sudah Terdaftar</h4>
                   <p class="self-enrolled-desc">
-                    Data wajah pembanding Anda telah tersimpan dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong> (<code>/absen</code>) tanpa perlu login kembali.
+                    Data wajah pembanding Anda telah tersimpan dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong>.
                   </p>
                   <div class="self-enrolled-meta">
                     <span class="badge badge-green">${esc(d.sample_count)} sampel tersimpan</span>
@@ -756,6 +1060,7 @@ window.STA = window.STA || {};
 
               <div class="face-video-wrap">
                 <video id="self-video" autoplay muted playsinline></video>
+                ${faceGuideHtml('self-face-guide', SELF_GUIDE_IDLE_HINT)}
                 <canvas id="self-overlay"></canvas>
                 <div class="face-video-placeholder" id="self-placeholder">
                   ${icon('scan', 40)}
@@ -779,7 +1084,7 @@ window.STA = window.STA || {};
             <ol class="guide-list">
               <li>Portal ini khusus digunakan untuk mendaftarkan atau memperbarui <strong>Foto Wajah Pembanding</strong> Anda.</li>
               <li>Pastikan wajah terlihat jelas tanpa masker atau kacamata gelap dan pencahayaan cukup saat mengambil <strong>1–3 sampel foto</strong> (hadap lurus dan sedikit serong) lalu klik <strong>Simpan Foto Pembanding</strong>.</li>
-              <li>Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah sekolah</strong> (<code>/absen</code>) tanpa perlu login kembali.</li>
+              <li>Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah Sekolah</strong>.</li>
             </ol>
           </div>
         </div>
@@ -799,6 +1104,7 @@ window.STA = window.STA || {};
 
       const vid = root.querySelector('#self-video');
       const cvs = root.querySelector('#self-overlay');
+      const guideEl = root.querySelector('#self-face-guide');
       const placeholder = root.querySelector('#self-placeholder');
       const statusText = root.querySelector('#self-status-text');
       const banner = root.querySelector('#self-banner');
@@ -822,8 +1128,10 @@ window.STA = window.STA || {};
             if (!running) return;
             if (!det) {
               STA.face.clearCanvas(cvs);
+              setFaceGuideState(guideEl, '', SELF_GUIDE_IDLE_HINT);
             } else {
               STA.face.drawDetectionBox(cvs, vid, det, { label: 'Wajah Terdeteksi', color: '#2563EB' });
+              setFaceGuideState(guideEl, 'matched', 'Wajah pas — klik Ambil Sampel Wajah');
             }
           }
         } catch {
@@ -846,6 +1154,8 @@ window.STA = window.STA || {};
           await STA.face.ensureLoaded((m) => { statusText.textContent = m; });
           await STA.face.startCamera(vid);
           placeholder.classList.add('hidden');
+          setFaceGuideState(guideEl, '', SELF_GUIDE_IDLE_HINT);
+          guideEl.classList.remove('hidden');
           running = true;
           toggleCamBtn.innerHTML = `${icon('x', 16)} Hentikan Kamera`;
           toggleCamBtn.className = 'btn btn-danger';

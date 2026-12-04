@@ -39,9 +39,7 @@ const server = http.createServer((req, res) => {
     return sendError(res, 400, 'Bad Request');
   }
 
-  const relative = reqPath === '/'
-    ? 'index.html'
-    : (reqPath === '/absen' || reqPath === '/absen/' ? 'absen.html' : reqPath.replace(/^\/+/, ''));
+  const relative = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
   const resolved = path.resolve(ROOT_DIR, relative);
   if (resolved !== ROOT_DIR && !resolved.startsWith(ROOT_DIR + path.sep)) {
     return sendError(res, 403, 'Forbidden');
