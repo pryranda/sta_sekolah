@@ -4,21 +4,10 @@ window.STA = window.STA || {};
 
 (function (STA) {
   const { apiFetch } = STA.api;
-  const { esc, formatRp, formatDate, toast, openModal, closeModal } = STA.ui;
-
-  function todayIso() {
-    const d = new Date();
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  }
-
-  function unitLogoHtml(s, size = 38) {
-    if (s.logo_url) {
-      return `<img src="${esc(s.logo_url)}" alt="${esc(s.nama)}" style="width:${size}px;height:${size}px;border-radius:10px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;" />`;
-    }
-    const ch = esc((s.jenjang || s.nama || 'Y').slice(0, 3).toUpperCase());
-    return `<div style="width:${size}px;height:${size}px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;">${ch}</div>`;
-  }
+  const {
+    esc, formatRp, formatDate, formatTime, todayIso, schoolAvatarHtml, icon,
+    toast, openModal, closeModal,
+  } = STA.ui;
 
   // ====================================================================
   // YAYASAN — DASHBOARD GABUNGAN LINTAS JENJANG
@@ -31,21 +20,21 @@ window.STA = window.STA || {};
 
     root.innerHTML = `
       <div class="card">
-        <div class="toolbar" style="margin-bottom:0;">
+        <div class="toolbar mb-0">
           <div>
             <h3 class="card-title">Ringkasan Gabungan Yayasan</h3>
             <div class="hint" id="yay-dash-sub">Memuat data seluruh jenjang...</div>
           </div>
-          <div class="toolbar-filters" style="justify-content:flex-end;">
+          <div class="toolbar-filters form-group-end">
             <select id="yay-dash-bulan">
               ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<option value="${m}" ${m === bulan ? 'selected' : ''}>Bulan ${m}</option>`).join('')}
             </select>
-            <input id="yay-dash-tahun" type="number" min="2020" max="2099" value="${tahun}" style="width:92px;" />
+            <input id="yay-dash-tahun" type="number" min="2020" max="2099" class="input-year" value="${tahun}" />
             <input id="yay-dash-tgl" type="date" value="${tanggal}" />
           </div>
         </div>
       </div>
-      <div id="yay-dash-body" style="margin-top:16px;"><div class="empty-state">Memuat ringkasan yayasan...</div></div>
+      <div id="yay-dash-body" class="mt-md"><div class="empty-state">Memuat ringkasan yayasan...</div></div>
     `;
 
     async function load() {
@@ -69,14 +58,38 @@ window.STA = window.STA || {};
       const body = root.querySelector('#yay-dash-body');
       body.innerHTML = `
         <div class="stats-grid">
-          <div class="stat-card"><div class="stat-label">Unit Jenjang</div><div class="stat-value">${esc(r.total_unit ?? 0)}</div></div>
-          <div class="stat-card"><div class="stat-label">Total Siswa Aktif</div><div class="stat-value">${esc(r.total_siswa ?? 0)}</div></div>
-          <div class="stat-card"><div class="stat-label">Total Guru Aktif</div><div class="stat-value">${esc(r.total_guru ?? 0)}</div></div>
-          <div class="stat-card"><div class="stat-label">Total Kelas</div><div class="stat-value">${esc(r.total_kelas ?? 0)}</div></div>
-          <div class="stat-card accent"><div class="stat-label">Terbayar (Bulan ${bulan}/${tahun})</div><div class="stat-value" style="font-size:20px;">${esc(formatRp(r.total_terbayar))}</div></div>
-          <div class="stat-card"><div class="stat-label">Tunggakan (Bulan ${bulan}/${tahun})</div><div class="stat-value" style="font-size:20px;">${esc(formatRp(r.tunggakan))}</div></div>
-          <div class="stat-card"><div class="stat-label">SPP Pending Verifikasi</div><div class="stat-value">${esc(r.pembayaran_pending ?? 0)}</div></div>
-          <div class="stat-card"><div class="stat-label">Siswa &amp; Guru Hadir (${esc(tanggal)})</div><div class="stat-value" style="font-size:20px;">${esc(r.absensi_siswa_hadir ?? 0)} / ${esc(r.absensi_guru_hadir ?? 0)}</div></div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Unit Jenjang</div>${icon('building', 20)}</div>
+            <div class="stat-value">${esc(r.total_unit ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Siswa Aktif</div>${icon('graduation', 20)}</div>
+            <div class="stat-value">${esc(r.total_siswa ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Guru Aktif</div>${icon('users', 20)}</div>
+            <div class="stat-value">${esc(r.total_guru ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Kelas</div>${icon('layers', 20)}</div>
+            <div class="stat-value">${esc(r.total_kelas ?? 0)}</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="kpi-head"><div class="stat-label">Terbayar (Bulan ${bulan}/${tahun})</div>${icon('wallet', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.total_terbayar))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Tunggakan (Bulan ${bulan}/${tahun})</div>${icon('clock', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.tunggakan))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">SPP Pending Verifikasi</div>${icon('history', 20)}</div>
+            <div class="stat-value">${esc(r.pembayaran_pending ?? 0)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Siswa &amp; Guru Hadir (${esc(tanggal)})</div>${icon('check', 20)}</div>
+            <div class="stat-value-md">${esc(r.absensi_siswa_hadir ?? 0)} / ${esc(r.absensi_guru_hadir ?? 0)}</div>
+          </div>
         </div>
 
         <div class="card">
@@ -107,11 +120,11 @@ window.STA = window.STA || {};
                   return `
                     <tr>
                       <td>
-                        <div style="display:flex;align-items:center;gap:10px;">
-                          ${unitLogoHtml(u)}
+                        <div class="flex-row gap-sm">
+                          ${schoolAvatarHtml(u, 38)}
                           <div>
                             <strong>${esc(u.nama)}</strong>
-                            <div class="hint">${u.npsn ? `NPSN: ${esc(u.npsn)}` : ''}${u.kepala_sekolah ? ` &bull; Kepsek: ${esc(u.kepala_sekolah)}` : ''}</div>
+                            <div class="hint">${u.npsn ? `<span class="text-mono">NPSN: ${esc(u.npsn)}</span>` : ''}${u.kepala_sekolah ? ` &bull; Kepsek: ${esc(u.kepala_sekolah)}` : ''}</div>
                           </div>
                         </div>
                       </td>
@@ -119,10 +132,10 @@ window.STA = window.STA || {};
                       <td>${esc(u.jumlah_siswa)} siswa &bull; ${esc(u.jumlah_guru)} guru &bull; ${esc(u.jumlah_kelas)} kelas</td>
                       <td>Siswa: <strong>${esc(a.siswa_hadir)}</strong> &bull; Guru: <strong>${esc(a.guru_hadir)}</strong></td>
                       <td>
-                        <div><strong>${esc(formatRp(k.total_terbayar))}</strong></div>
-                        <div class="hint">dari ${esc(formatRp(k.total_nominal))}</div>
+                        <div><strong class="text-mono">${esc(formatRp(k.total_terbayar))}</strong></div>
+                        <div class="hint">dari <span class="text-mono">${esc(formatRp(k.total_nominal))}</span></div>
                       </td>
-                      <td>${esc(formatRp(k.tunggakan))}</td>
+                      <td><span class="text-mono">${esc(formatRp(k.tunggakan))}</span></td>
                       <td><span class="badge ${k.pending_count > 0 ? 'badge-yellow' : 'badge-gray'}">${esc(k.pending_count || 0)}</span></td>
                     </tr>
                   `;
@@ -166,15 +179,14 @@ window.STA = window.STA || {};
             <tbody>
               ${rows.length ? rows.map((s) => {
                 const meta = [
-                  s.npsn ? `NPSN: ${s.npsn}` : '',
                   s.akreditasi ? `Akreditasi ${s.akreditasi}` : '',
                   s.status_sekolah || '',
                 ].filter(Boolean);
                 return `
                   <tr>
                     <td>
-                      <div style="display:flex;align-items:center;gap:10px;">
-                        ${unitLogoHtml(s, 40)}
+                      <div class="flex-row gap-sm">
+                        ${schoolAvatarHtml(s, 40)}
                         <div>
                           <strong>${esc(s.nama)}</strong>
                           <div class="hint">${esc(s.alamat || '-')}</div>
@@ -182,10 +194,14 @@ window.STA = window.STA || {};
                       </div>
                     </td>
                     <td>
-                      <div><span class="badge badge-blue">${esc(s.jenjang || 'Umum')}</span> ${esc(meta.join(' • '))}</div>
+                      <div>
+                        <span class="badge badge-blue">${esc(s.jenjang || 'Umum')}</span>
+                        ${s.npsn ? `<span class="text-mono ml-xs">NPSN: ${esc(s.npsn)}</span>` : ''}
+                        ${meta.length ? `<span class="ml-xs">${esc(meta.join(' • '))}</span>` : ''}
+                      </div>
                       ${s.kepala_sekolah ? `<div class="hint">Kepsek: ${esc(s.kepala_sekolah)}</div>` : ''}
                     </td>
-                    <td>${esc(String(s.jam_masuk || '07:00').slice(0, 5))} – ${esc(String(s.jam_pulang || '13:30').slice(0, 5))}</td>
+                    <td><span class="text-mono">${esc(formatTime(s.jam_masuk || '07:00'))} – ${esc(formatTime(s.jam_pulang || '13:30'))}</span></td>
                     <td>${esc(s.jumlah_siswa)}</td>
                     <td>${esc(s.jumlah_guru)}</td>
                     <td>${esc(s.jumlah_kelas)}</td>
@@ -209,7 +225,7 @@ window.STA = window.STA || {};
       wrap.innerHTML = `
         <div class="form-grid">
           ${STA.viewsOps.renderSekolahCoreFields(s, { lockYayasan: true })}
-          <div class="form-group full" style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+          <div class="form-group full flex-between mt-xs">
             <strong>Lokasi &amp; Radius Absensi GPS</strong>
             <button type="button" id="yay-gps-now" class="btn btn-outline btn-sm">Ambil Lokasi Browser</button>
           </div>
@@ -217,7 +233,7 @@ window.STA = window.STA || {};
           <div class="form-group"><label>Longitude</label><input id="yay-lng" name="longitude" type="text" value="${esc(s.longitude || '0')}" /></div>
           <div class="form-group"><label>Radius Maksimal (meter)</label><input name="radius_maksimal" type="number" value="${esc(s.radius_maksimal || 150)}" /></div>
           ${!isEdit ? `
-            <div class="form-group full" style="margin-top:6px;"><strong>Akun Admin Unit Sekolah Pertama</strong></div>
+            <div class="form-group full mt-xs"><strong>Akun Admin Unit Sekolah Pertama</strong></div>
             <div class="form-group full"><label>Nama Admin Unit</label><input name="admin_nama" type="text" placeholder="Opsional (default: Administrator Unit)" /></div>
             <div class="form-group"><label>Username Admin Unit *</label><input name="admin_username" type="text" placeholder="Contoh: admin.smp" required /></div>
             <div class="form-group"><label>Password Admin Unit *</label><input name="admin_password" type="password" minlength="6" required /></div>
@@ -287,12 +303,12 @@ window.STA = window.STA || {};
 
     root.innerHTML = `
       <div class="card">
-        <div class="toolbar" style="margin-bottom:0;">
+        <div class="toolbar mb-0">
           <div>
             <h3 class="card-title">Laporan Keuangan &amp; SPP Yayasan</h3>
             <div class="hint">Pantau tagihan, pemasukan, tunggakan, dan verifikasi pembayaran lintas unit.</div>
           </div>
-          <div class="toolbar-filters" style="justify-content:flex-end;">
+          <div class="toolbar-filters form-group-end">
             <select id="yk-unit">
               <option value="">Semua Unit (${units.length})</option>
               ${units.map((u) => `<option value="${esc(u.id)}">${esc(u.jenjang ? `[${u.jenjang}] ` : '')}${esc(u.nama)}</option>`).join('')}
@@ -300,11 +316,11 @@ window.STA = window.STA || {};
             <select id="yk-bulan">
               ${Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<option value="${m}" ${m === bulan ? 'selected' : ''}>Bulan ${m}</option>`).join('')}
             </select>
-            <input id="yk-tahun" type="number" min="2020" max="2099" value="${tahun}" style="width:92px;" />
+            <input id="yk-tahun" type="number" min="2020" max="2099" class="input-year" value="${tahun}" />
           </div>
         </div>
       </div>
-      <div id="yk-body" style="margin-top:16px;"><div class="empty-state">Memuat laporan keuangan...</div></div>
+      <div id="yk-body" class="mt-md"><div class="empty-state">Memuat laporan keuangan...</div></div>
     `;
 
     async function load() {
@@ -330,10 +346,22 @@ window.STA = window.STA || {};
       const body = root.querySelector('#yk-body');
       body.innerHTML = `
         <div class="stats-grid">
-          <div class="stat-card"><div class="stat-label">Total Tagihan</div><div class="stat-value" style="font-size:20px;">${esc(formatRp(r.total_nominal))}</div></div>
-          <div class="stat-card accent"><div class="stat-label">Total Terbayar</div><div class="stat-value" style="font-size:20px;">${esc(formatRp(r.total_terbayar))}</div></div>
-          <div class="stat-card"><div class="stat-label">Tunggakan</div><div class="stat-value" style="font-size:20px;">${esc(formatRp(r.tunggakan))}</div></div>
-          <div class="stat-card"><div class="stat-label">Realisasi &bull; Pending</div><div class="stat-value" style="font-size:20px;">${esc(r.persentase_pembayaran ?? 0)}% &bull; ${esc(pending.length)}</div></div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Tagihan</div>${icon('wallet', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.total_nominal))}</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="kpi-head"><div class="stat-label">Total Terbayar</div>${icon('check', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.total_terbayar))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Tunggakan</div>${icon('clock', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.tunggakan))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Realisasi &bull; Pending</div>${icon('history', 20)}</div>
+            <div class="stat-value-md">${esc(r.persentase_pembayaran ?? 0)}% &bull; ${esc(pending.length)}</div>
+          </div>
         </div>
 
         <div class="card">
@@ -346,9 +374,9 @@ window.STA = window.STA || {};
                   <tr>
                     <td><strong>${esc(u.nama)}</strong></td>
                     <td><span class="badge badge-blue">${esc(u.jenjang || '-')}</span></td>
-                    <td>${esc(formatRp(u.total_nominal))} <span class="hint">(${esc(u.total_tagihan)} item)</span></td>
-                    <td><strong>${esc(formatRp(u.total_terbayar))}</strong></td>
-                    <td>${esc(formatRp(u.tunggakan))}</td>
+                    <td><span class="text-mono">${esc(formatRp(u.total_nominal))}</span> <span class="hint">(${esc(u.total_tagihan)} item)</span></td>
+                    <td><strong class="text-mono">${esc(formatRp(u.total_terbayar))}</strong></td>
+                    <td><span class="text-mono">${esc(formatRp(u.tunggakan))}</span></td>
                     <td>${esc(u.persentase_pembayaran ?? 0)}%</td>
                     <td><span class="badge ${u.pending_count > 0 ? 'badge-yellow' : 'badge-gray'}">${esc(u.pending_count)}</span></td>
                   </tr>
@@ -369,7 +397,7 @@ window.STA = window.STA || {};
                     <td><span class="badge badge-blue">${esc(p.jenjang || p.nama_sekolah)}</span><div class="hint">${esc(p.nama_sekolah)}</div></td>
                     <td><strong>${esc(p.nama_siswa)}</strong><div class="hint">${esc(p.nama_kelas || '-')} &bull; Ortu: ${esc(p.nama_orang_tua || '-')}</div></td>
                     <td>${esc(p.jenis_pembayaran)}<div class="hint">${esc(p.periode_bulan)}/${esc(p.periode_tahun)}</div></td>
-                    <td><strong>${esc(formatRp(p.jumlah_bayar))}</strong><div class="hint">${esc(p.metode_bayar || '-')}</div></td>
+                    <td><strong class="text-mono">${esc(formatRp(p.jumlah_bayar))}</strong><div class="hint">${esc(p.metode_bayar || '-')}</div></td>
                     <td>${esc(formatDate(p.tanggal_bayar))}</td>
                     <td>${p.bukti_transfer_url ? `<a href="${esc(p.bukti_transfer_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Lihat Bukti</a>` : '<span class="hint">-</span>'}</td>
                     <td>
@@ -394,10 +422,10 @@ window.STA = window.STA || {};
                 ${topTunggakan.length ? topTunggakan.map((t) => `
                   <tr>
                     <td><span class="badge badge-blue">${esc(t.jenjang || t.nama_sekolah)}</span></td>
-                    <td><strong>${esc(t.nama)}</strong> (${esc(t.nis || '-')})</td>
+                    <td><strong>${esc(t.nama)}</strong> (<span class="text-mono">${esc(t.nis || '-')}</span>)</td>
                     <td>${esc(t.nama_kelas || '-')}</td>
                     <td>${esc(t.jumlah_tagihan)}</td>
-                    <td><strong>${esc(formatRp(t.total_tunggakan))}</strong></td>
+                    <td><strong class="text-mono">${esc(formatRp(t.total_tunggakan))}</strong></td>
                   </tr>
                 `).join('') : '<tr><td colspan="5" class="empty-state">Tidak ada tunggakan.</td></tr>'}
               </tbody>
@@ -455,12 +483,12 @@ window.STA = window.STA || {};
 
     root.innerHTML = `
       <div class="card">
-        <div class="toolbar" style="margin-bottom:0;">
+        <div class="toolbar mb-0">
           <div>
             <h3 class="card-title">Rekap Kehadiran Lintas Jenjang</h3>
             <div class="hint">Pantau absensi siswa dan guru per unit sekolah pada tanggal tertentu.</div>
           </div>
-          <div class="toolbar-filters" style="justify-content:flex-end;">
+          <div class="toolbar-filters form-group-end">
             <select id="ya-unit">
               <option value="">Semua Unit (${units.length})</option>
               ${units.map((u) => `<option value="${esc(u.id)}">${esc(u.jenjang ? `[${u.jenjang}] ` : '')}${esc(u.nama)}</option>`).join('')}
@@ -469,7 +497,7 @@ window.STA = window.STA || {};
           </div>
         </div>
       </div>
-      <div id="ya-body" style="margin-top:16px;"><div class="empty-state">Memuat data absensi...</div></div>
+      <div id="ya-body" class="mt-md"><div class="empty-state">Memuat data absensi...</div></div>
     `;
 
     async function load() {

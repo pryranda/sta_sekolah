@@ -4,7 +4,7 @@ window.STA = window.STA || {};
 
 (function (STA) {
   const { apiFetch } = STA.api;
-  const { esc, formatRp, formatDate, toast, openModal, closeModal, confirmDialog } = STA.ui;
+  const { esc, formatRp, formatDate, formatTime, icon, schoolAvatarHtml, toast, openModal, closeModal, confirmDialog } = STA.ui;
 
   // ====================================================================
   // JADWAL PELAJARAN & HARI LIBUR
@@ -94,7 +94,7 @@ window.STA = window.STA || {};
         tbody.innerHTML = rows.map((j) => `
           <tr>
             <td><strong>${esc(j.hari)}</strong></td>
-            <td><code>${esc(String(j.jam_mulai || '').slice(0, 5))} - ${esc(String(j.jam_selesai || '').slice(0, 5))}</code></td>
+            <td><code class="text-mono">${esc(formatTime(j.jam_mulai))} - ${esc(formatTime(j.jam_selesai))}</code></td>
             <td>${esc(j.nama_mapel || j.keterangan || '-')}</td>
             <td>${esc(j.guru_nama || '-')}</td>
             <td>${j.is_manual ? '<span class="badge badge-yellow">Manual</span>' : '<span class="badge badge-gray">Otomatis</span>'}</td>
@@ -144,11 +144,11 @@ window.STA = window.STA || {};
       <div class="form-grid">
         <div class="form-group">
           <label>Jam Mulai</label>
-          <input name="jam_mulai" type="time" value="${esc(String(slot.jam_mulai || '').slice(0, 5))}" required />
+          <input name="jam_mulai" type="time" class="text-mono" value="${esc(formatTime(slot.jam_mulai))}" required />
         </div>
         <div class="form-group">
           <label>Jam Selesai</label>
-          <input name="jam_selesai" type="time" value="${esc(String(slot.jam_selesai || '').slice(0, 5))}" required />
+          <input name="jam_selesai" type="time" class="text-mono" value="${esc(formatTime(slot.jam_selesai))}" required />
         </div>
         <div class="form-group">
           <label>Mata Pelajaran</label>
@@ -278,10 +278,10 @@ window.STA = window.STA || {};
     box.innerHTML = `
       <div class="card">
         <div class="card-header"><h3 class="card-title">Tambah Hari Libur</h3></div>
-        <form id="hol-form" class="toolbar" style="margin-bottom:0;">
+        <form id="hol-form" class="toolbar mb-0">
           <div class="toolbar-filters">
             <input name="tanggal" type="date" required />
-            <input name="keterangan" type="text" placeholder="Keterangan hari libur..." style="min-width:260px;" required />
+            <input name="keterangan" type="text" class="input-search" placeholder="Keterangan hari libur..." required />
           </div>
           <button type="submit" class="btn btn-primary">+ Tambah</button>
         </form>
@@ -461,7 +461,7 @@ window.STA = window.STA || {};
             <tbody>
               ${rows.length ? rows.map((p) => `
                 <tr>
-                  <td><strong>${esc(p.nama_siswa)}</strong><div class="hint">NIS ${esc(p.nis || '-')} · ${esc(p.nama_kelas || '-')}</div></td>
+                  <td><strong>${esc(p.nama_siswa)}</strong><div class="hint">NIS <span class="text-mono">${esc(p.nis || '-')}</span> · ${esc(p.nama_kelas || '-')}</div></td>
                   <td>${esc(p.jenis_pembayaran)}<div class="hint">${esc(p.periode_bulan)}/${esc(p.periode_tahun)}</div></td>
                   <td><strong>${esc(formatRp(p.jumlah_bayar))}</strong><div class="hint">${esc(p.metode_bayar)}</div></td>
                   <td>${esc(p.nama_orang_tua || '-')}</td>
@@ -506,7 +506,7 @@ window.STA = window.STA || {};
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-filters">
-            <input id="tg-tahun" type="number" value="${now.getFullYear()}" style="width:95px;" />
+            <input id="tg-tahun" type="number" class="input-year" value="${now.getFullYear()}" />
             <select id="tg-bulan"><option value="">Semua Bulan</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">Bulan ${i + 1}</option>`).join('')}</select>
             <select id="tg-status">
               <option value="">Semua Status</option>
@@ -540,7 +540,7 @@ window.STA = window.STA || {};
       const tbody = box.querySelector('#tg-tbody');
       tbody.innerHTML = rows.length ? rows.map((r) => `
         <tr>
-          <td><strong>${esc(r.nama_siswa)}</strong><div class="hint">NIS ${esc(r.nis || '-')}</div></td>
+          <td><strong>${esc(r.nama_siswa)}</strong><div class="hint">NIS <span class="text-mono">${esc(r.nis || '-')}</span></div></td>
           <td>${esc(r.nama_kelas || '-')}</td>
           <td>${esc(r.jenis_pembayaran)}</td>
           <td>${esc(r.periode_bulan)}/${esc(r.periode_tahun)}</td>
@@ -598,7 +598,7 @@ window.STA = window.STA || {};
           <div class="form-group"><label>Tahun</label><input name="tahun" type="number" value="${year}" required /></div>
           <div class="form-group"><label>Bulan Mulai</label><input name="bulan_mulai" type="number" min="1" max="12" value="1" required /></div>
           <div class="form-group"><label>Bulan Selesai</label><input name="bulan_selesai" type="number" min="1" max="12" value="12" required /></div>
-          <div class="form-group" style="justify-content:flex-end;"><button type="submit" class="btn btn-soft" ${!jenisList.length ? 'disabled' : ''}>Generate Semua Jenis</button></div>
+          <div class="form-group form-group-end"><button type="submit" class="btn btn-soft" ${!jenisList.length ? 'disabled' : ''}>Generate Semua Jenis</button></div>
         </form>
       </div>
     `;
@@ -642,10 +642,10 @@ window.STA = window.STA || {};
     box.innerHTML = `
       <div class="card">
         <div class="card-header"><h3 class="card-title">Tambah Jenis Pembayaran</h3></div>
-        <form id="jp-form" class="toolbar" style="margin-bottom:0;">
+        <form id="jp-form" class="toolbar mb-0">
           <div class="toolbar-filters">
             <input name="nama" type="text" placeholder="Nama (mis. SPP Bulanan)" required />
-            <input name="kode" type="text" placeholder="Kode (SPP)" style="width:110px;" />
+            <input name="kode" type="text" class="input-code" placeholder="Kode (SPP)" />
             <input name="nominal_default" type="number" placeholder="Nominal Default" required />
             <select name="tipe"><option value="bulanan">bulanan</option><option value="tahunan">tahunan</option><option value="sekali">sekali</option></select>
           </div>
@@ -684,7 +684,7 @@ window.STA = window.STA || {};
         <div class="toolbar">
           <div class="toolbar-filters">
             <select id="lap-bulan">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === now.getMonth() + 1 ? 'selected' : ''}>Bulan ${i + 1}</option>`).join('')}</select>
-            <input id="lap-tahun" type="number" value="${now.getFullYear()}" style="width:100px;" />
+            <input id="lap-tahun" type="number" class="input-year" value="${now.getFullYear()}" />
           </div>
         </div>
         <div id="lap-body"></div>
@@ -697,18 +697,30 @@ window.STA = window.STA || {};
       const r = d.ringkasan || {};
       box.querySelector('#lap-body').innerHTML = `
         <div class="stats-grid">
-          <div class="stat-card"><div class="stat-label">Total Tagihan</div><div class="stat-value">${esc(formatRp(r.total_nominal))}</div></div>
-          <div class="stat-card accent"><div class="stat-label">Total Terbayar</div><div class="stat-value">${esc(formatRp(r.total_terbayar))}</div></div>
-          <div class="stat-card"><div class="stat-label">Tunggakan</div><div class="stat-value">${esc(formatRp(r.tunggakan))}</div></div>
-          <div class="stat-card"><div class="stat-label">Realisasi</div><div class="stat-value">${esc(r.persentase_pembayaran ?? 0)}%</div></div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Tagihan</div>${icon('wallet', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.total_nominal))}</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="kpi-head"><div class="stat-label">Total Terbayar</div>${icon('check', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.total_terbayar))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Tunggakan</div>${icon('clock', 20)}</div>
+            <div class="stat-value-md">${esc(formatRp(r.tunggakan))}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Realisasi</div>${icon('dashboard', 20)}</div>
+            <div class="stat-value">${esc(r.persentase_pembayaran ?? 0)}%</div>
+          </div>
         </div>
-        <h4 style="margin:14px 0 8px;">Top Tunggakan Siswa</h4>
+        <h4 class="mt-md mb-sm">Top Tunggakan Siswa</h4>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Siswa</th><th>Kelas</th><th>Jumlah Tagihan</th><th>Total Tunggakan</th></tr></thead>
             <tbody>
               ${(d.top_tunggakan || []).length ? d.top_tunggakan.map((x) => `
-                <tr><td><strong>${esc(x.nama)}</strong> (${esc(x.nis)})</td><td>${esc(x.nama_kelas || '-')}</td><td>${esc(x.jumlah_tagihan)}</td><td>${esc(formatRp(x.total_tunggakan))}</td></tr>
+                <tr><td><strong>${esc(x.nama)}</strong> (<span class="text-mono">${esc(x.nis)}</span>)</td><td>${esc(x.nama_kelas || '-')}</td><td>${esc(x.jumlah_tagihan)}</td><td>${esc(formatRp(x.total_tunggakan))}</td></tr>
               `).join('') : '<tr><td colspan="4" class="empty-state">Tidak ada tunggakan.</td></tr>'}
             </tbody>
           </table>
@@ -738,42 +750,41 @@ window.STA = window.STA || {};
 
   function renderSekolahCoreFields(s = {}, opts = {}) {
     const yayasanInput = opts.lockYayasan
-      ? `<input name="yayasan" type="text" value="${esc(s.yayasan || '')}" readonly style="background:var(--surface-alt);cursor:not-allowed;" /><small class="hint">Otomatis terikat pada Yayasan Anda.</small>`
+      ? `<input name="yayasan" type="text" class="input-readonly" value="${esc(s.yayasan || '')}" readonly /><small class="hint">Otomatis terikat pada Yayasan Anda.</small>`
       : `<input name="yayasan" type="text" list="yayasan-suggest-list" placeholder="Kosongkan jika sekolah mandiri / tanpa yayasan" value="${esc(s.yayasan || '')}" />`;
     return `
       <div class="form-group full">
         <label>Logo Sekolah</label>
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-alt);">
-          <img id="sch-logo-preview" src="${esc(s.logo_url || '')}" alt="Logo"
-               style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:1px solid var(--border);background:#fff;${s.logo_url ? '' : 'display:none;'}" />
-          <div style="flex:1;min-width:200px;">
+        <div class="logo-uploader">
+          <img id="sch-logo-preview" class="logo-preview-img${s.logo_url ? '' : ' hidden'}" src="${esc(s.logo_url || '')}" alt="Logo" />
+          <div class="form-group">
             <input id="sch-logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <input id="sch-logo-url" name="logo_url" type="hidden" value="${esc(s.logo_url || '')}" />
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div class="flex-row flex-wrap gap-sm mb-xs">
               <button type="button" id="btn-sch-upload-logo" class="btn btn-soft btn-sm">${s.logo_url ? 'Ganti Logo (PNG/JPG/WEBP)' : 'Unggah Logo (PNG/JPG/WEBP)'}</button>
-              <button type="button" id="btn-sch-clear-logo" class="btn btn-outline btn-sm" style="${s.logo_url ? '' : 'display:none;'}">Hapus Logo</button>
+              <button type="button" id="btn-sch-clear-logo" class="btn btn-outline btn-sm${s.logo_url ? '' : ' hidden'}">Hapus Logo</button>
             </div>
             <div id="sch-logo-status" class="hint">${s.logo_url ? 'Logo aktif. Klik Simpan untuk menerapkan perubahan jika baru diunggah.' : 'Format PNG, JPG, atau WEBP (maks. 10 MB).'}</div>
           </div>
         </div>
       </div>
       <div class="form-group full"><label>Nama Sekolah *</label><input name="nama" type="text" value="${esc(s.nama || '')}" required /></div>
-      <div class="form-group"><label>NPSN</label><input name="npsn" type="text" placeholder="Contoh: 20224105" value="${esc(s.npsn || '')}" /></div>
+      <div class="form-group"><label>NPSN</label><input name="npsn" type="text" class="text-mono" placeholder="Contoh: 20224105" value="${esc(s.npsn || '')}" /></div>
       <div class="form-group"><label>Gugus Sekolah</label><input name="gugus_sekolah" type="text" placeholder="Contoh: Gugus I / Gugus Melati" value="${esc(s.gugus_sekolah || '')}" /></div>
       <div class="form-group"><label>Jenjang Pendidikan</label><select name="jenjang">${renderSelectOptions(JENJANG_OPTS, s.jenjang)}</select></div>
       <div class="form-group"><label>Status Sekolah</label><select name="status_sekolah">${renderSelectOptions(STATUS_OPTS, s.status_sekolah)}</select></div>
       <div class="form-group"><label>Akreditasi</label><select name="akreditasi">${renderSelectOptions(AKREDITASI_OPTS, s.akreditasi)}</select></div>
       <div class="form-group"><label>Yayasan / Penyelenggara</label>${yayasanInput}</div>
       <div class="form-group"><label>Kepala Sekolah</label><input name="kepala_sekolah" type="text" value="${esc(s.kepala_sekolah || '')}" /></div>
-      <div class="form-group"><label>NIP Kepala Sekolah</label><input name="nip_kepala_sekolah" type="text" value="${esc(s.nip_kepala_sekolah || '')}" /></div>
+      <div class="form-group"><label>NIP Kepala Sekolah</label><input name="nip_kepala_sekolah" type="text" class="text-mono" value="${esc(s.nip_kepala_sekolah || '')}" /></div>
       <div class="form-group"><label>Telepon</label><input name="telepon" type="text" value="${esc(s.telepon || '')}" /></div>
       <div class="form-group"><label>Email</label><input name="email" type="email" value="${esc(s.email || '')}" /></div>
       <div class="form-group"><label>Website</label><input name="website" type="text" placeholder="https://sekolah.sch.id" value="${esc(s.website || '')}" /></div>
       <div class="form-group"><label>Kecamatan</label><input name="kecamatan" type="text" value="${esc(s.kecamatan || '')}" /></div>
       <div class="form-group"><label>Kabupaten / Kota</label><input name="kabupaten_kota" type="text" value="${esc(s.kabupaten_kota || '')}" /></div>
       <div class="form-group"><label>Provinsi</label><input name="provinsi" type="text" value="${esc(s.provinsi || '')}" /></div>
-      <div class="form-group"><label>Jam Masuk</label><input name="jam_masuk" type="time" value="${esc(String(s.jam_masuk || '07:00').slice(0, 5))}" /></div>
-      <div class="form-group"><label>Jam Pulang</label><input name="jam_pulang" type="time" value="${esc(String(s.jam_pulang || '13:30').slice(0, 5))}" /></div>
+      <div class="form-group"><label>Jam Masuk</label><input name="jam_masuk" type="time" class="text-mono" value="${esc(formatTime(s.jam_masuk || '07:00'))}" /></div>
+      <div class="form-group"><label>Jam Pulang</label><input name="jam_pulang" type="time" class="text-mono" value="${esc(formatTime(s.jam_pulang || '13:30'))}" /></div>
       <div class="form-group full"><label>Alamat Lengkap</label><textarea name="alamat">${esc(s.alamat || '')}</textarea></div>
     `;
   }
@@ -789,14 +800,14 @@ window.STA = window.STA || {};
     const syncPreview = (url) => {
       if (url) {
         preview.src = url;
-        preview.style.display = 'block';
-        clearBtn.style.display = '';
+        preview.classList.remove('hidden');
+        clearBtn.classList.remove('hidden');
         uploadBtn.textContent = 'Ganti Logo (PNG/JPG/WEBP)';
         if (statusEl) statusEl.textContent = 'Logo siap. Klik Simpan untuk menyimpan perubahan profil sekolah.';
       } else {
         preview.removeAttribute('src');
-        preview.style.display = 'none';
-        clearBtn.style.display = 'none';
+        preview.classList.add('hidden');
+        clearBtn.classList.add('hidden');
         uploadBtn.textContent = 'Unggah Logo (PNG/JPG/WEBP)';
         if (statusEl) statusEl.textContent = 'Format PNG, JPG, atau WEBP (maks. 10 MB).';
       }
@@ -851,8 +862,8 @@ window.STA = window.STA || {};
         </div>
         <form id="set-loc-form" class="form-stack">
           <div class="form-grid">
-            <div class="form-group"><label>Latitude</label><input id="set-lat" name="latitude" type="text" value="${esc(s.latitude || '0')}" /></div>
-            <div class="form-group"><label>Longitude</label><input id="set-lng" name="longitude" type="text" value="${esc(s.longitude || '0')}" /></div>
+            <div class="form-group"><label>Latitude</label><input id="set-lat" name="latitude" type="text" class="text-mono" value="${esc(s.latitude || '0')}" /></div>
+            <div class="form-group"><label>Longitude</label><input id="set-lng" name="longitude" type="text" class="text-mono" value="${esc(s.longitude || '0')}" /></div>
             <div class="form-group"><label>Radius Maksimal (meter)</label><input name="radius_maksimal" type="number" value="${esc(s.radius_maksimal || 150)}" /></div>
           </div>
           <div><button type="submit" class="btn btn-primary">Simpan Lokasi GPS</button></div>
@@ -931,7 +942,7 @@ window.STA = window.STA || {};
           </div>
           <button id="btn-sa-add" class="btn btn-primary">+ Daftarkan Sekolah Baru</button>
         </div>
-        <div class="toolbar" style="margin-top:-4px;">
+        <div class="toolbar mt-0">
           <div class="toolbar-filters">
             <select id="sa-filter-group">
               <option value="__all__">Semua Sekolah (${rows.length})</option>
@@ -995,8 +1006,8 @@ window.STA = window.STA || {};
             <div class="form-group full"><label>URL App Store (iOS, opsional)</label><input name="ios_url" type="url" value="${esc(ver.ios_url || '')}" /></div>
             <div class="form-group full"><label>Catatan Update (release_notes)</label><textarea name="release_notes" placeholder="Perbaikan bug &amp; peningkatan performa...">${esc(ver.release_notes || '')}</textarea></div>
             <div class="form-group full">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input name="force_update" type="checkbox" ${ver.force_update ? 'checked' : ''} style="width:auto;" />
+              <label class="check-inline">
+                <input name="force_update" type="checkbox" ${ver.force_update ? 'checked' : ''} />
                 <span>Wajib Update (pengguna versi lama tidak bisa menutup dialog update)</span>
               </label>
             </div>
@@ -1022,23 +1033,20 @@ window.STA = window.STA || {};
       const tbody = root.querySelector('#sa-school-tbody');
       tbody.innerHTML = filtered.length ? filtered.map((s) => {
         const metaParts = [
-          s.npsn ? `NPSN: ${s.npsn}` : '',
-          s.gugus_sekolah || '',
-          s.jenjang || '',
-          s.akreditasi ? `Akreditasi ${s.akreditasi}` : '',
+          s.npsn ? `<span class="text-mono">NPSN: ${esc(s.npsn)}</span>` : '',
+          esc(s.gugus_sekolah || ''),
+          esc(s.jenjang || ''),
+          s.akreditasi ? `Akreditasi ${esc(s.akreditasi)}` : '',
         ].filter(Boolean);
         const yName = (s.yayasan || '').trim();
         const yayBadge = yName
-          ? `<span class="badge badge-blue" style="margin-bottom:4px;">Yayasan: ${esc(yName)}</span>`
-          : `<span class="badge badge-gray" style="margin-bottom:4px;">Mandiri (Tanpa Yayasan)</span>`;
-        const logoHtml = s.logo_url
-          ? `<img src="${esc(s.logo_url)}" alt="${esc(s.nama)}" style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;" />`
-          : `<div style="width:40px;height:40px;border-radius:10px;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0;">${esc((s.nama || 'S')[0].toUpperCase())}</div>`;
+          ? `<span class="badge badge-blue mb-xs">Yayasan: ${esc(yName)}</span>`
+          : `<span class="badge badge-gray mb-xs">Mandiri (Tanpa Yayasan)</span>`;
         return `
           <tr>
             <td>
-              <div style="display:flex;align-items:center;gap:10px;">
-                ${logoHtml}
+              <div class="flex-row gap-sm">
+                ${schoolAvatarHtml(s, 40)}
                 <div>
                   <strong>${esc(s.nama)}</strong>
                   <div class="hint">${esc(s.alamat || '-')}</div>
@@ -1047,7 +1055,7 @@ window.STA = window.STA || {};
             </td>
             <td>
               <div>${yayBadge}</div>
-              <div>${esc(metaParts.join(' • ') || '-')}</div>
+              <div>${metaParts.join(' • ') || '-'}</div>
               ${s.kepala_sekolah ? `<div class="hint">Kepsek: ${esc(s.kepala_sekolah)}</div>` : ''}
             </td>
             <td>${esc(s.jumlah_siswa)}</td>
@@ -1116,8 +1124,8 @@ window.STA = window.STA || {};
           <div class="form-group full"><label>Email</label><input name="email" type="email" value="${esc(u.email || '')}" /></div>
           ${isEdit ? `
             <div class="form-group full">
-              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input name="is_active" type="checkbox" ${u.is_active ? 'checked' : ''} style="width:auto;" />
+              <label class="check-inline">
+                <input name="is_active" type="checkbox" ${u.is_active ? 'checked' : ''} />
                 <span>Akun Aktif</span>
               </label>
             </div>
@@ -1207,15 +1215,17 @@ window.STA = window.STA || {};
       wrap.innerHTML = `
         <div class="form-grid">
           ${renderSekolahCoreFields(s)}
-          <div class="form-group full" style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
-            <strong>Lokasi & Radius Absensi GPS</strong>
-            <button type="button" id="sa-gps-now" class="btn btn-outline btn-sm">Ambil Lokasi Browser</button>
+          <div class="form-group full mt-xs">
+            <div class="flex-between flex-wrap gap-sm">
+              <strong>Lokasi & Radius Absensi GPS</strong>
+              <button type="button" id="sa-gps-now" class="btn btn-outline btn-sm">Ambil Lokasi Browser</button>
+            </div>
           </div>
-          <div class="form-group"><label>Latitude</label><input id="sa-lat" name="latitude" type="text" value="${esc(s.latitude || '0')}" /></div>
-          <div class="form-group"><label>Longitude</label><input id="sa-lng" name="longitude" type="text" value="${esc(s.longitude || '0')}" /></div>
+          <div class="form-group"><label>Latitude</label><input id="sa-lat" name="latitude" type="text" class="text-mono" value="${esc(s.latitude || '0')}" /></div>
+          <div class="form-group"><label>Longitude</label><input id="sa-lng" name="longitude" type="text" class="text-mono" value="${esc(s.longitude || '0')}" /></div>
           <div class="form-group"><label>Radius Maksimal (meter)</label><input name="radius_maksimal" type="number" value="${esc(s.radius_maksimal || 150)}" /></div>
           ${!isEdit ? `
-            <div class="form-group full" style="margin-top:6px;"><strong>Akun Admin Sekolah Pertama</strong></div>
+            <div class="form-group full mt-sm"><strong>Akun Admin Sekolah Pertama</strong></div>
             <div class="form-group full"><label>Nama Admin Sekolah</label><input name="admin_nama" type="text" placeholder="Opsional (default: Administrator Sekolah)" /></div>
             <div class="form-group"><label>Username Admin Pertama *</label><input name="admin_username" type="text" required /></div>
             <div class="form-group"><label>Password Admin *</label><input name="admin_password" type="password" minlength="6" required /></div>

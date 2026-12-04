@@ -4,7 +4,7 @@ window.STA = window.STA || {};
 
 (function (STA) {
   const { getApiUrl, setApiUrl, getToken, getUser, setSession, clearSession, apiFetch } = STA.api;
-  const { esc, toast, openModal, closeModal } = STA.ui;
+  const { esc, toast, openModal, closeModal, icon } = STA.ui;
 
   STA.state = {
     user: null,
@@ -14,47 +14,47 @@ window.STA = window.STA || {};
 
   const ADMIN_NAV = [
     { section: 'Utama' },
-    { id: 'dashboard', title: 'Dashboard', subtitle: 'Ringkasan data & aksi cepat', render: () => STA.viewsData.renderDashboard },
+    { icon: 'dashboard', id: 'dashboard', title: 'Dashboard', subtitle: 'Ringkasan data & aksi cepat', render: () => STA.viewsData.renderDashboard },
     { section: 'Data Master' },
-    { id: 'siswa', title: 'Data Siswa', subtitle: 'Kelola & upload massal data siswa', render: () => STA.viewsData.renderSiswa },
-    { id: 'guru', title: 'Data Guru', subtitle: 'Kelola & upload massal data guru', render: () => STA.viewsData.renderGuru },
-    { id: 'kelas', title: 'Data Kelas', subtitle: 'Daftar kelas & wali kelas', render: () => STA.viewsData.renderKelas },
-    { id: 'mapel', title: 'Mapel & Pengampu', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
-    { id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
+    { icon: 'graduation', id: 'siswa', title: 'Data Siswa', subtitle: 'Kelola & upload massal data siswa', render: () => STA.viewsData.renderSiswa },
+    { icon: 'users', id: 'guru', title: 'Data Guru', subtitle: 'Kelola & upload massal data guru', render: () => STA.viewsData.renderGuru },
+    { icon: 'layers', id: 'kelas', title: 'Data Kelas', subtitle: 'Daftar kelas & wali kelas', render: () => STA.viewsData.renderKelas },
+    { icon: 'book', id: 'mapel', title: 'Mapel & Pengampu', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
+    { icon: 'heart', id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
     { section: 'Akademik & Keuangan' },
-    { id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },
-    { id: 'jadwal', title: 'Jadwal & Libur', subtitle: 'Generator jadwal otomatis & hari libur', render: () => STA.viewsOps.renderJadwal },
-    { id: 'pengumuman', title: 'Pengumuman', subtitle: 'Publikasi pengumuman sekolah', render: () => STA.viewsOps.renderPengumuman },
-    { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
+    { icon: 'scan', id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },
+    { icon: 'calendar', id: 'jadwal', title: 'Jadwal & Libur', subtitle: 'Generator jadwal otomatis & hari libur', render: () => STA.viewsOps.renderJadwal },
+    { icon: 'megaphone', id: 'pengumuman', title: 'Pengumuman', subtitle: 'Publikasi pengumuman sekolah', render: () => STA.viewsOps.renderPengumuman },
+    { icon: 'wallet', id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
     { section: 'Sistem' },
-    { id: 'sekolah', title: 'Pengaturan Sekolah', subtitle: 'Identitas, logo, jam & lokasi GPS', render: () => STA.viewsOps.renderSekolahSettings },
+    { icon: 'settings', id: 'sekolah', title: 'Pengaturan Sekolah', subtitle: 'Identitas, logo, jam & lokasi GPS', render: () => STA.viewsOps.renderSekolahSettings },
   ];
 
   const SUPERADMIN_NAV = [
     { section: 'Admin Aplikasi' },
-    { id: 'superadmin-sekolah', title: 'Daftar Sekolah', subtitle: 'Kelola multi-sekolah & akun admin', render: () => STA.viewsOps.renderSuperadminSekolah },
+    { icon: 'building', id: 'superadmin-sekolah', title: 'Daftar Sekolah', subtitle: 'Kelola multi-sekolah & akun admin', render: () => STA.viewsOps.renderSuperadminSekolah },
   ];
 
   const KEUANGAN_NAV = [
     { section: 'Bendahara & Keuangan' },
-    { id: 'dashboard', title: 'Ringkasan Keuangan', subtitle: 'Statistik tagihan & verifikasi SPP', render: () => STA.viewsData.renderDashboard },
-    { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
-    { id: 'face-self', title: 'Absensi Wajah Saya', subtitle: 'Check-In & Check-Out wajah mandiri', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+    { icon: 'wallet', id: 'dashboard', title: 'Ringkasan Keuangan', subtitle: 'Statistik tagihan & verifikasi SPP', render: () => STA.viewsData.renderDashboard },
+    { icon: 'wallet', id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
+    { icon: 'scan', id: 'face-self', title: 'Absensi Wajah Saya', subtitle: 'Check-In & Check-Out wajah mandiri', render: () => STA.viewsFace.renderSelfFaceAbsensi },
   ];
 
   const SELF_FACE_NAV = [
     { section: 'Absensi Wajah' },
-    { id: 'face-self', title: 'Absensi Wajah', subtitle: 'Pendaftaran wajah & Check-In / Check-Out', render: () => STA.viewsFace.renderSelfFaceAbsensi },
-    { id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat harian Anda', render: () => STA.viewsFace.renderSelfAbsensiHistory },
+    { icon: 'scan', id: 'face-self', title: 'Absensi Wajah', subtitle: 'Pendaftaran wajah & Check-In / Check-Out', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+    { icon: 'history', id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat harian Anda', render: () => STA.viewsFace.renderSelfAbsensiHistory },
   ];
 
   const YAYASAN_NAV = [
     { section: 'Manajemen Yayasan' },
-    { id: 'yayasan-dashboard', title: 'Dashboard Yayasan', subtitle: 'Ringkasan gabungan lintas jenjang', render: () => STA.viewsYayasan.renderYayasanDashboard },
-    { id: 'yayasan-sekolah', title: 'Unit Sekolah', subtitle: 'Kelola jenjang SD, SMP, SMA di bawah yayasan', render: () => STA.viewsYayasan.renderYayasanSekolah },
-    { id: 'yayasan-keuangan', title: 'Keuangan & SPP', subtitle: 'Laporan gabungan & verifikasi pembayaran unit', badgeKey: 'pending', render: () => STA.viewsYayasan.renderYayasanKeuangan },
-    { id: 'yayasan-absensi', title: 'Absensi Lintas Unit', subtitle: 'Rekap kehadiran siswa & guru per jenjang', render: () => STA.viewsYayasan.renderYayasanAbsensi },
-    { id: 'yayasan-akun', title: 'Akun Admin Unit', subtitle: 'Kelola akun Admin Sekolah & Keuangan tiap jenjang', render: () => STA.viewsYayasan.renderYayasanUsers },
+    { icon: 'dashboard', id: 'yayasan-dashboard', title: 'Dashboard Yayasan', subtitle: 'Ringkasan gabungan lintas jenjang', render: () => STA.viewsYayasan.renderYayasanDashboard },
+    { icon: 'building', id: 'yayasan-sekolah', title: 'Unit Sekolah', subtitle: 'Kelola jenjang SD, SMP, SMA di bawah yayasan', render: () => STA.viewsYayasan.renderYayasanSekolah },
+    { icon: 'wallet', id: 'yayasan-keuangan', title: 'Keuangan & SPP', subtitle: 'Laporan gabungan & verifikasi pembayaran unit', badgeKey: 'pending', render: () => STA.viewsYayasan.renderYayasanKeuangan },
+    { icon: 'clock', id: 'yayasan-absensi', title: 'Absensi Lintas Unit', subtitle: 'Rekap kehadiran siswa & guru per jenjang', render: () => STA.viewsYayasan.renderYayasanAbsensi },
+    { icon: 'shield', id: 'yayasan-akun', title: 'Akun Admin Unit', subtitle: 'Kelola akun Admin Sekolah & Keuangan tiap jenjang', render: () => STA.viewsYayasan.renderYayasanUsers },
   ];
 
   function isKeuanganUser(user = STA.state.user) {
@@ -82,11 +82,12 @@ window.STA = window.STA || {};
     const items = getNavList();
     navEl.innerHTML = items.map((item) => {
       if (item.section) return `<div class="nav-section">${esc(item.section)}</div>`;
+      const itemIcon = item.icon ? icon(item.icon) : '';
       const active = item.id === STA.state.activeRoute ? 'active' : '';
       const badge = item.badgeKey === 'pending' && STA.state.pendingCount > 0
         ? `<span class="nav-pill" id="nav-pill-pending">${STA.state.pendingCount}</span>`
         : '';
-      return `<button class="nav-item ${active}" data-route="${esc(item.id)}"><span>${esc(item.title)}</span>${badge}</button>`;
+      return `<button class="nav-item ${active}" data-route="${esc(item.id)}"${active ? ' aria-current="page"' : ''}><span class="nav-link">${itemIcon}<span class="nav-label">${esc(item.title)}</span></span>${badge}</button>`;
     }).join('');
 
     navEl.querySelectorAll('[data-route]').forEach((btn) => {
@@ -220,6 +221,13 @@ window.STA = window.STA || {};
   }
 
   function bindGlobalEvents() {
+    // Static placeholders (data-icon) share the same icon set as JS-rendered markup.
+    document.querySelectorAll('[data-icon]').forEach((el) => {
+      el.innerHTML = icon(el.dataset.icon);
+    });
+
+    document.getElementById('topbar-date').textContent =
+      new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     document.getElementById('modal-close').onclick = closeModal;
     document.getElementById('modal-root').onclick = (e) => {
       if (e.target.id === 'modal-root') closeModal();
@@ -271,7 +279,9 @@ window.STA = window.STA || {};
       pwToggle.onclick = () => {
         const hidden = pwInput.type === 'password';
         pwInput.type = hidden ? 'text' : 'password';
-        pwToggle.style.opacity = hidden ? '1' : '0.65';
+        pwToggle.innerHTML = icon(hidden ? 'eyeOff' : 'eye');
+        pwToggle.setAttribute('aria-pressed', String(hidden));
+        pwToggle.setAttribute('aria-label', hidden ? 'Sembunyikan password' : 'Tampilkan password');
       };
     }
 

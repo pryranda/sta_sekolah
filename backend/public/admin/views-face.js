@@ -4,16 +4,12 @@ window.STA = window.STA || {};
 
 (function (STA) {
   const { apiFetch } = STA.api;
-  const { esc, toast, openModal, closeModal } = STA.ui;
+  const { esc, formatDate, formatTime, todayIso, icon, toast, openModal, closeModal } = STA.ui;
 
   function personTypeBadge(type) {
     if (type === 'siswa') return '<span class="badge badge-blue">Siswa</span>';
     if (type === 'guru') return '<span class="badge badge-green">Guru</span>';
     return '<span class="badge badge-gray">Admin</span>';
-  }
-
-  function formatJam(t) {
-    return t ? String(t).slice(0, 5) : '-';
   }
 
   async function renderFaceAbsensi(root) {
@@ -26,26 +22,26 @@ window.STA = window.STA || {};
 
     root.innerHTML = `
       <div class="card">
-        <div class="toolbar" style="margin-bottom:10px;">
+        <div class="toolbar mb-sm">
           <div>
             <h3 class="card-title">Absensi Wajah (Face Recognition)</h3>
             <div class="hint">Deteksi wajah real-time di browser untuk Check-In &amp; Check-Out siswa, guru, dan staf.</div>
           </div>
-          <button id="btn-copy-student-url" class="btn btn-outline btn-sm">Salin Link Login Siswa</button>
+          <button id="btn-copy-student-url" class="btn btn-outline btn-sm">${icon('copy', 15)} Salin Link Login Siswa</button>
         </div>
         ${!STA.face.isSecureCameraContext() ? `
-          <div class="alert alert-info" style="margin-bottom:12px;">
+          <div class="alert alert-info alert-block">
             <strong>Info Akses Kamera Browser:</strong> Browser modern memblokir kamera live pada HTTP non-localhost (<code>${esc(window.location.origin)}</code>).
             Gunakan <strong>HTTPS</strong> / <strong>localhost</strong> untuk kamera live otomatis, atau gunakan tombol <strong>Scan / Unggah Foto</strong> yang tetap berfungsi normal.
           </div>
         ` : ''}
-        <div class="tabs" style="margin-bottom:0;">
+        <div class="tabs mb-0">
           <button class="tab-btn active" data-face-tab="kiosk">Kiosk Scanner</button>
           <button class="tab-btn" data-face-tab="enroll">Pendaftaran Wajah</button>
           <button class="tab-btn" data-face-tab="logs">Log Kehadiran Hari Ini</button>
         </div>
       </div>
-      <div id="face-tab-body" style="margin-top:16px;"></div>
+      <div id="face-tab-body" class="mt-md"></div>
     `;
 
     function setTab(tab) {
@@ -105,10 +101,10 @@ window.STA = window.STA || {};
                 <div class="hint" id="kiosk-model-status">Memuat data wajah terdaftar...</div>
               </div>
               <div class="toolbar-actions">
-                <button id="kiosk-toggle-cam" class="btn btn-primary">Mulai Kamera</button>
-                <button id="kiosk-photo-btn" class="btn btn-outline">Scan dari Foto</button>
+                <button id="kiosk-toggle-cam" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
+                <button id="kiosk-photo-btn" class="btn btn-outline">${icon('upload', 16)} Scan dari Foto</button>
                 <input id="kiosk-photo-input" type="file" accept="image/*" capture="user" class="hidden" />
-                <button id="kiosk-fullscreen" class="btn btn-outline btn-sm" title="Layar Penuh">⛶ Layar Penuh</button>
+                <button id="kiosk-fullscreen" class="btn btn-outline btn-sm" title="Layar Penuh">${icon('fullscreen', 16)} Layar Penuh</button>
               </div>
             </div>
 
@@ -131,12 +127,12 @@ window.STA = window.STA || {};
                 </select>
               </div>
               <div class="form-group">
-                <label>Batas Kemiripan (<span id="kiosk-th-label">0.48</span>)</label>
+                <label>Batas Kemiripan (<span id="kiosk-th-label" class="text-mono">0.48</span>)</label>
                 <input id="kiosk-threshold" type="range" min="0.38" max="0.58" step="0.02" value="0.48" />
               </div>
-              <div class="form-group" style="justify-content:flex-end;">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:18px;">
-                  <input id="kiosk-sound" type="checkbox" checked style="width:auto;" />
+              <div class="form-group form-group-end">
+                <label class="check-inline">
+                  <input id="kiosk-sound" type="checkbox" checked />
                   <span>Suara Notifikasi</span>
                 </label>
               </div>
@@ -146,7 +142,7 @@ window.STA = window.STA || {};
               <video id="kiosk-video" autoplay muted playsinline></video>
               <canvas id="kiosk-overlay"></canvas>
               <div class="face-video-placeholder" id="kiosk-placeholder">
-                <div style="font-size:36px;margin-bottom:8px;">📷</div>
+                ${icon('camera', 40)}
                 <div>Klik <strong>Mulai Kamera</strong> untuk menjalankan scanner wajah, atau gunakan <strong>Scan dari Foto</strong>.</div>
               </div>
             </div>
@@ -212,11 +208,11 @@ window.STA = window.STA || {};
             <div class="face-feed-item">
               <div>
                 <strong>${esc(item.nama)}</strong>
-                <div class="hint">${personTypeBadge(item.person_type)} ${esc(item.sublabel || '')}</div>
+                <div class="hint">${personTypeBadge(item.person_type)}<span class="ml-xs">${esc(item.sublabel || '')}</span></div>
               </div>
-              <div style="text-align:right;">
-                <div><strong>${formatJam(item.jam_masuk)}</strong>${item.jam_pulang ? ` – ${formatJam(item.jam_pulang)}` : ''}</div>
-                <div class="hint">${item.is_terlambat ? '<span style="color:var(--danger)">Terlambat</span>' : 'Tepat Waktu'}</div>
+              <div class="text-right">
+                <div class="text-mono text-strong">${esc(formatTime(item.jam_masuk))}${item.jam_pulang ? ` – ${esc(formatTime(item.jam_pulang))}` : ''}</div>
+                <div class="hint">${item.is_terlambat ? '<span class="text-danger">Terlambat</span>' : '<span class="text-success">Tepat Waktu</span>'}</div>
               </div>
             </div>
           `).join('') : '<div class="empty-state">Belum ada absensi hari ini.</div>';
@@ -302,7 +298,7 @@ window.STA = window.STA || {};
         if (running) {
           stopScanner();
           placeholder.classList.remove('hidden');
-          toggleBtn.textContent = 'Mulai Kamera';
+          toggleBtn.innerHTML = `${icon('camera', 16)} Mulai Kamera`;
           toggleBtn.className = 'btn btn-primary';
           return;
         }
@@ -312,7 +308,7 @@ window.STA = window.STA || {};
           await STA.face.startCamera(vid);
           placeholder.classList.add('hidden');
           running = true;
-          toggleBtn.textContent = 'Hentikan Kamera';
+          toggleBtn.innerHTML = `${icon('x', 16)} Hentikan Kamera`;
           toggleBtn.className = 'btn btn-danger';
           scanLoop();
         } catch (err) {
@@ -402,7 +398,7 @@ window.STA = window.STA || {};
                 <option value="yes">Sudah Terdaftar</option>
                 <option value="no">Belum Terdaftar</option>
               </select>
-              <input id="en-search" type="search" placeholder="Cari nama, NIS/NIP, kelas..." />
+              <input id="en-search" type="text" class="input-search" placeholder="Cari nama, NIS/NIP, kelas..." />
             </div>
           </div>
           <div class="table-wrap">
@@ -427,12 +423,12 @@ window.STA = window.STA || {};
         const tbody = box.querySelector('#en-tbody');
         tbody.innerHTML = filtered.length ? filtered.map((r) => `
           <tr>
-            <td><strong>${esc(r.nama)}</strong><div class="hint">${esc(r.kode || '-')}</div></td>
-            <td>${personTypeBadge(r.person_type)} <span style="margin-left:4px;">${esc(r.sublabel || '')}</span></td>
+            <td><strong>${esc(r.nama)}</strong><div class="hint text-mono">${esc(r.kode || '-')}</div></td>
+            <td>${personTypeBadge(r.person_type)}<span class="ml-xs">${esc(r.sublabel || '')}</span></td>
             <td>${r.has_face
               ? `<span class="badge badge-green">Terdaftar (${esc(r.sample_count)} sampel)</span>`
               : '<span class="badge badge-gray">Belum Terdaftar</span>'}</td>
-            <td>${r.jam_masuk ? `${formatJam(r.jam_masuk)}${r.jam_pulang ? ` – ${formatJam(r.jam_pulang)}` : ''}` : '<span class="hint">Belum absen</span>'}</td>
+            <td>${r.jam_masuk ? `<span class="text-mono">${esc(formatTime(r.jam_masuk))}${r.jam_pulang ? ` – ${esc(formatTime(r.jam_pulang))}` : ''}</span>` : '<span class="hint">Belum absen</span>'}</td>
             <td>
               <div class="row-actions">
                 <button class="btn btn-primary btn-sm" data-en-cam="${esc(r.person_type)}:${esc(r.person_id)}">${r.has_face ? 'Perbarui (Kamera)' : 'Rekam (Kamera)'}</button>
@@ -506,12 +502,12 @@ window.STA = window.STA || {};
         wrap.className = 'form-stack';
         wrap.innerHTML = `
           <div class="hint">Ambil <strong>1 hingga 3 sampel wajah</strong> (hadap depan, sedikit ke kiri/kanan) untuk akurasi optimal.</div>
-          <div class="face-video-wrap" style="min-height:280px;">
+          <div class="face-video-wrap face-video-compact">
             <video id="en-modal-vid" autoplay muted playsinline></video>
             <canvas id="en-modal-cvs"></canvas>
           </div>
           <div id="en-modal-status" class="hint">Menyalakan kamera...</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <div class="flex-row flex-wrap gap-sm">
             <button type="button" id="en-capture" class="btn btn-primary" disabled>Ambil Sampel Wajah (0/3)</button>
             <button type="button" id="en-save" class="btn btn-outline" disabled>Simpan Data Wajah</button>
           </div>
@@ -592,7 +588,7 @@ window.STA = window.STA || {};
     // TAB 3: LOG KEHADIRAN HARI INI
     // ==================================================================
     async function renderLogsTab(box) {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIso();
       box.innerHTML = `
         <div class="card">
           <div class="toolbar">
@@ -600,7 +596,7 @@ window.STA = window.STA || {};
               <h3 class="card-title">Log Kehadiran Harian</h3>
               <div class="hint" id="fl-summary">Memuat...</div>
             </div>
-            <div class="toolbar-filters" style="justify-content:flex-end;">
+            <div class="toolbar-filters form-group-end">
               <input id="fl-date" type="date" value="${today}" />
               <button id="fl-refresh" class="btn btn-outline btn-sm">Segarkan</button>
             </div>
@@ -624,10 +620,10 @@ window.STA = window.STA || {};
         const logs = d.logs || [];
         box.querySelector('#fl-tbody').innerHTML = logs.length ? logs.map((x) => `
           <tr>
-            <td><strong>${esc(x.nama)}</strong><div class="hint">${esc(x.kode || '-')}</div></td>
-            <td>${personTypeBadge(x.person_type)} <span style="margin-left:4px;">${esc(x.sublabel || '')}</span></td>
-            <td><strong>${formatJam(x.jam_masuk)}</strong></td>
-            <td>${formatJam(x.jam_pulang)}</td>
+            <td><strong>${esc(x.nama)}</strong><div class="hint text-mono">${esc(x.kode || '-')}</div></td>
+            <td>${personTypeBadge(x.person_type)}<span class="ml-xs">${esc(x.sublabel || '')}</span></td>
+            <td><strong class="text-mono">${esc(formatTime(x.jam_masuk))}</strong></td>
+            <td><span class="text-mono">${esc(formatTime(x.jam_pulang))}</span></td>
             <td>${x.is_terlambat ? '<span class="badge badge-yellow">Terlambat</span>' : `<span class="badge badge-green">${esc(x.status || 'hadir')}</span>`}</td>
             <td><span class="hint">${esc(x.device || '-')}</span></td>
           </tr>
@@ -694,31 +690,31 @@ window.STA = window.STA || {};
       root.innerHTML = `
         <div class="stats-grid">
           <div class="stat-card">
-            <div class="stat-label">Peserta</div>
-            <div class="stat-value" style="font-size:18px;">${esc(person.nama || STA.state.user?.nama || '-')}</div>
+            <div class="kpi-head"><div class="stat-label">Peserta</div>${icon('user', 20)}</div>
+            <div class="stat-value-md">${esc(person.nama || STA.state.user?.nama || '-')}</div>
             <div class="hint">${esc(person.sublabel || '-')}</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Jadwal Sekolah</div>
-            <div class="stat-value" style="font-size:18px;">${formatJam(sekolah.jam_masuk || '07:00')} – ${formatJam(sekolah.jam_pulang || '13:30')}</div>
+            <div class="kpi-head"><div class="stat-label">Jadwal Sekolah</div>${icon('clock', 20)}</div>
+            <div class="stat-value-md">${esc(formatTime(sekolah.jam_masuk || '07:00'))} – ${esc(formatTime(sekolah.jam_pulang || '13:30'))}</div>
             <div class="hint">${esc(sekolah.nama || '-')}</div>
           </div>
           <div class="stat-card ${checkedIn ? 'accent' : ''}">
-            <div class="stat-label">Absensi Hari Ini</div>
-            <div class="stat-value" style="font-size:18px;">
-              ${checkedIn ? `Masuk ${formatJam(today.jam_masuk)}${checkedOut ? ` • Pulang ${formatJam(today.jam_pulang)}` : ''}` : 'Belum Check-In'}
+            <div class="kpi-head"><div class="stat-label">Absensi Hari Ini</div>${icon(checkedIn ? 'check' : 'calendar', 20)}</div>
+            <div class="stat-value-md">
+              ${checkedIn ? `Masuk ${esc(formatTime(today.jam_masuk))}${checkedOut ? ` • Pulang ${esc(formatTime(today.jam_pulang))}` : ''}` : 'Belum Check-In'}
             </div>
-            <div class="hint">${checkedIn ? (today.is_terlambat ? 'Terlambat' : 'Tepat Waktu') : 'Silakan scan wajah untuk absen'}</div>
+            <div class="hint">${checkedIn ? (today.is_terlambat ? '<span class="text-danger">Terlambat</span>' : '<span class="text-success">Tepat Waktu</span>') : 'Silakan scan wajah untuk absen'}</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Data Wajah</div>
-            <div class="stat-value" style="font-size:18px;">${enrolled ? `Terdaftar (${d.sample_count} sampel)` : 'Belum Terdaftar'}</div>
+            <div class="kpi-head"><div class="stat-label">Data Wajah</div>${icon('scan', 20)}</div>
+            <div class="stat-value-md">${enrolled ? `Terdaftar (${esc(d.sample_count)} sampel)` : 'Belum Terdaftar'}</div>
             <div class="hint">${enrolled ? 'Siap digunakan untuk absen' : 'Rekam wajah terlebih dahulu'}</div>
           </div>
         </div>
 
         ${!STA.face.isSecureCameraContext() ? `
-          <div class="alert alert-info" style="margin-bottom:16px;">
+          <div class="alert alert-info alert-block">
             <strong>Catatan Browser:</strong> Kamera live otomatis membutuhkan <strong>HTTPS</strong> atau <strong>localhost</strong>.
             Pada koneksi HTTP saat ini, Anda tetap bisa memakai tombol <strong>Ambil / Unggah Foto</strong>.
           </div>
@@ -732,7 +728,7 @@ window.STA = window.STA || {};
                 <div class="hint" id="self-status-text">${showEnroll ? 'Rekam 1–3 foto wajah Anda agar sistem dapat mengenali Anda.' : 'Nyalakan kamera, posisikan wajah Anda, lalu klik Check-In / Check-Out.'}</div>
               </div>
               <div class="toolbar-actions">
-                <button id="self-toggle-cam" class="btn btn-primary">Mulai Kamera</button>
+                <button id="self-toggle-cam" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
                 ${enrolled && !showEnroll ? '<button id="self-open-reenroll" class="btn btn-outline btn-sm">Rekam Ulang Wajah</button>' : ''}
                 ${reEnrollMode ? '<button id="self-cancel-reenroll" class="btn btn-outline btn-sm">Kembali ke Absen</button>' : ''}
               </div>
@@ -742,31 +738,31 @@ window.STA = window.STA || {};
               <video id="self-video" autoplay muted playsinline></video>
               <canvas id="self-overlay"></canvas>
               <div class="face-video-placeholder" id="self-placeholder">
-                <div style="font-size:38px;margin-bottom:8px;">🤳</div>
+                ${icon('scan', 40)}
                 <div>Klik <strong>Mulai Kamera</strong> atau gunakan <strong>Ambil / Unggah Foto</strong> di bawah.</div>
               </div>
             </div>
 
             <div id="self-banner" class="face-result-banner hidden"></div>
 
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+            <div class="flex-row flex-wrap gap-sm mt-md">
               ${showEnroll ? `
                 <button id="self-capture-sample" class="btn btn-primary" disabled>Ambil Sampel Wajah (0/3)</button>
                 <button id="self-save-enroll" class="btn btn-outline" disabled>Simpan Wajah</button>
-                <button id="self-upload-enroll-btn" class="btn btn-outline">Unggah / Ambil Foto</button>
+                <button id="self-upload-enroll-btn" class="btn btn-outline">${icon('upload', 16)} Unggah / Ambil Foto</button>
                 <input id="self-upload-enroll-input" type="file" accept="image/*" capture="user" multiple class="hidden" />
               ` : `
-                <button id="self-btn-checkin" class="btn btn-primary" ${checkedIn ? 'disabled' : ''}>${checkedIn ? 'Sudah Check-In' : 'Scan Wajah & Check-In'}</button>
-                <button id="self-btn-checkout" class="btn btn-outline" ${!checkedIn || checkedOut ? 'disabled' : ''}>${checkedOut ? 'Sudah Check-Out' : 'Scan Wajah & Check-Out'}</button>
-                <button id="self-photo-absen-btn" class="btn btn-outline">Absen via Foto</button>
+                <button id="self-btn-checkin" class="btn btn-primary" ${checkedIn ? 'disabled' : ''}>${icon(checkedIn ? 'check' : 'scan', 16)} ${checkedIn ? 'Sudah Check-In' : 'Scan Wajah &amp; Check-In'}</button>
+                <button id="self-btn-checkout" class="btn btn-outline" ${!checkedIn || checkedOut ? 'disabled' : ''}>${icon(checkedOut ? 'check' : 'scan', 16)} ${checkedOut ? 'Sudah Check-Out' : 'Scan Wajah &amp; Check-Out'}</button>
+                <button id="self-photo-absen-btn" class="btn btn-outline">${icon('upload', 16)} Absen via Foto</button>
                 <input id="self-photo-absen-input" type="file" accept="image/*" capture="user" class="hidden" />
               `}
             </div>
           </div>
 
           <div class="card">
-            <h3 class="card-title" style="margin-bottom:10px;">Panduan Singkat</h3>
-            <ol style="margin:0;padding-left:18px;display:grid;gap:8px;color:var(--text-muted);font-size:13.5px;">
+            <h3 class="card-title mb-sm">Panduan Singkat</h3>
+            <ol class="guide-list">
               <li>Pastikan wajah terlihat jelas, tidak tertutup masker/kacamata gelap, dan pencahayaan cukup.</li>
               <li>${showEnroll ? 'Ambil 1–3 sampel wajah (hadap lurus & sedikit serong) lalu klik <strong>Simpan Wajah</strong>.' : 'Nyalakan kamera hingga muncul kotak hijau bertuliskan nama Anda, lalu klik <strong>Check-In</strong> atau <strong>Check-Out</strong>.'}</li>
               <li>Server akan memverifikasi kecocokan wajah dengan data akun Anda sebelum mencatat kehadiran.</li>
@@ -822,7 +818,7 @@ window.STA = window.STA || {};
         if (running) {
           stopCam();
           placeholder.classList.remove('hidden');
-          toggleCamBtn.textContent = 'Mulai Kamera';
+          toggleCamBtn.innerHTML = `${icon('camera', 16)} Mulai Kamera`;
           toggleCamBtn.className = 'btn btn-primary';
           const capBtn = root.querySelector('#self-capture-sample');
           if (capBtn) capBtn.disabled = true;
@@ -834,7 +830,7 @@ window.STA = window.STA || {};
           await STA.face.startCamera(vid);
           placeholder.classList.add('hidden');
           running = true;
-          toggleCamBtn.textContent = 'Hentikan Kamera';
+          toggleCamBtn.innerHTML = `${icon('x', 16)} Hentikan Kamera`;
           toggleCamBtn.className = 'btn btn-danger';
           statusText.textContent = showEnroll
             ? 'Kamera aktif. Klik Ambil Sampel Wajah (1–3 kali).'
@@ -1000,10 +996,22 @@ window.STA = window.STA || {};
 
     root.innerHTML = `
       <div class="stats-grid">
-        <div class="stat-card accent"><div class="stat-label">Hadir</div><div class="stat-value">${esc(r.hadir ?? 0)}</div></div>
-        <div class="stat-card"><div class="stat-label">Izin</div><div class="stat-value">${esc(r.izin ?? 0)}</div></div>
-        <div class="stat-card"><div class="stat-label">Sakit</div><div class="stat-value">${esc(r.sakit ?? 0)}</div></div>
-        <div class="stat-card"><div class="stat-label">Alpha</div><div class="stat-value">${esc(r.alpha ?? 0)}</div></div>
+        <div class="stat-card accent">
+          <div class="kpi-head"><div class="stat-label">Hadir</div>${icon('check', 20)}</div>
+          <div class="stat-value">${esc(r.hadir ?? 0)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="kpi-head"><div class="stat-label">Izin</div>${icon('calendar', 20)}</div>
+          <div class="stat-value">${esc(r.izin ?? 0)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="kpi-head"><div class="stat-label">Sakit</div>${icon('heart', 20)}</div>
+          <div class="stat-value">${esc(r.sakit ?? 0)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="kpi-head"><div class="stat-label">Alpha</div>${icon('history', 20)}</div>
+          <div class="stat-value">${esc(r.alpha ?? 0)}</div>
+        </div>
       </div>
 
       <div class="card">
@@ -1014,14 +1022,14 @@ window.STA = window.STA || {};
             <tbody>
               ${list.length ? list.map((x) => `
                 <tr>
-                  <td><strong>${esc(String(x.tanggal || '').slice(0, 10))}</strong></td>
+                  <td><strong class="text-mono">${esc(formatDate(x.tanggal))}</strong></td>
                   <td>
                     <span class="badge ${x.status === 'hadir' || x.status === 'terlambat' ? (x.is_terlambat ? 'badge-yellow' : 'badge-green') : 'badge-gray'}">
                       ${esc(x.is_terlambat ? 'Hadir (Terlambat)' : (x.status || '-'))}
                     </span>
                   </td>
-                  <td>${formatJam(x.jam_masuk)}</td>
-                  <td>${formatJam(x.jam_pulang || x.jam_keluar)}</td>
+                  <td><span class="text-mono">${esc(formatTime(x.jam_masuk))}</span></td>
+                  <td><span class="text-mono">${esc(formatTime(x.jam_pulang || x.jam_keluar))}</span></td>
                   <td><span class="hint">${esc(x.keterangan || '-')}</span></td>
                 </tr>
               `).join('') : '<tr><td colspan="5" class="empty-state">Belum ada riwayat absensi.</td></tr>'}

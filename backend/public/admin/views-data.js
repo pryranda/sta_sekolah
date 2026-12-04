@@ -4,7 +4,7 @@ window.STA = window.STA || {};
 
 (function (STA) {
   const { apiFetch } = STA.api;
-  const { esc, formatDate, toast, openModal, closeModal, confirmDialog } = STA.ui;
+  const { esc, formatDate, formatTime, icon, toast, openModal, closeModal, confirmDialog } = STA.ui;
   const { openImportWizard, downloadCsv } = STA.csv;
 
   // Helper umum untuk import dengan fallback per-baris jika /import belum tersedia di server.
@@ -52,26 +52,41 @@ window.STA = window.STA || {};
     root.innerHTML = `
       <div class="stats-grid">
         <div class="stat-card accent">
-          <div class="stat-label">Siswa Aktif</div>
+          <div class="kpi-head">
+            <div class="stat-label">Siswa Aktif</div>
+            ${icon('graduation', 20)}
+          </div>
           <div class="stat-value">${esc(d.total_siswa ?? 0)}</div>
         </div>
         ${!isKeuangan ? `
           <div class="stat-card">
-            <div class="stat-label">Guru Aktif</div>
+            <div class="kpi-head">
+              <div class="stat-label">Guru Aktif</div>
+              ${icon('users', 20)}
+            </div>
             <div class="stat-value">${esc(d.total_guru ?? 0)}</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Jumlah Kelas</div>
+            <div class="kpi-head">
+              <div class="stat-label">Jumlah Kelas</div>
+              ${icon('layers', 20)}
+            </div>
             <div class="stat-value">${esc(d.total_kelas ?? 0)}</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Mata Pelajaran</div>
+            <div class="kpi-head">
+              <div class="stat-label">Mata Pelajaran</div>
+              ${icon('book', 20)}
+            </div>
             <div class="stat-value">${esc(d.total_mapel ?? 0)}</div>
           </div>
         ` : ''}
         <div class="stat-card">
-          <div class="stat-label">Verifikasi SPP Pending</div>
-          <div class="stat-value" style="color:${d.pembayaran_pending > 0 ? 'var(--danger)' : 'inherit'}">
+          <div class="kpi-head">
+            <div class="stat-label">Verifikasi SPP Pending</div>
+            ${icon('wallet', 20)}
+          </div>
+          <div class="stat-value${d.pembayaran_pending > 0 ? ' text-danger' : ''}">
             ${esc(d.pembayaran_pending ?? 0)}
           </div>
         </div>
@@ -102,10 +117,10 @@ window.STA = window.STA || {};
             ${!isKeuangan ? '<button class="btn btn-outline btn-sm" data-go="sekolah">Ubah Pengaturan</button>' : ''}
           </div>
           <div class="form-grid">
-            <div><span class="hint">Nama Sekolah</span><div style="font-weight:700;">${esc(s.nama)}</div></div>
+            <div><span class="hint">Nama Sekolah</span><div class="text-strong">${esc(s.nama)}</div></div>
             <div><span class="hint">Telepon / Email</span><div>${esc(s.telepon || '-')} &middot; ${esc(s.email || '-')}</div></div>
-            <div><span class="hint">Jam Masuk / Pulang</span><div>${esc((s.jam_masuk || '-').slice(0, 5))} - ${esc((s.jam_pulang || '-').slice(0, 5))}</div></div>
-            <div><span class="hint">Koordinat & Radius GPS</span><div>${esc(s.latitude)}, ${esc(s.longitude)} (${esc(s.radius_maksimal)} m)</div></div>
+            <div><span class="hint">Jam Masuk / Pulang</span><div class="text-mono">${esc(formatTime(s.jam_masuk))} - ${esc(formatTime(s.jam_pulang))}</div></div>
+            <div><span class="hint">Koordinat & Radius GPS</span><div class="text-mono">${esc(s.latitude)}, ${esc(s.longitude)} (${esc(s.radius_maksimal)} m)</div></div>
             <div class="form-group full"><span class="hint">Alamat</span><div>${esc(s.alamat || '-')}</div></div>
           </div>
         </div>
@@ -135,7 +150,7 @@ window.STA = window.STA || {};
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-filters">
-            <input id="siswa-search" type="text" placeholder="Cari nama / NIS / NISN..." style="min-width:220px;" />
+            <input id="siswa-search" type="text" class="input-search" placeholder="Cari nama / NIS / NISN..." />
             <select id="siswa-filter-kelas"><option value="">Semua Kelas</option></select>
             <select id="siswa-filter-status">
               <option value="">Semua Status</option>
@@ -206,11 +221,11 @@ window.STA = window.STA || {};
       tbody.innerHTML = currentRows.map((s) => `
         <tr>
           <td>
-            <div style="font-weight:700;">${esc(s.nis || '-')}</div>
-            <div class="hint">${esc(s.nisn || '')}</div>
+            <div class="text-strong text-mono">${esc(s.nis || '-')}</div>
+            <div class="hint text-mono">${esc(s.nisn || '')}</div>
           </td>
           <td>
-            <div style="font-weight:600;">${esc(s.nama)}</div>
+            <div class="text-semibold">${esc(s.nama)}</div>
             <div class="hint">${esc(s.email || s.no_hp || '')}</div>
           </td>
           <td>${s.nama_kelas ? `<span class="badge badge-blue">${esc(s.nama_kelas)}</span>` : '<span class="hint">-</span>'}</td>
@@ -284,11 +299,11 @@ window.STA = window.STA || {};
         </div>
         <div class="form-group">
           <label>NIS *</label>
-          <input name="nis" type="text" value="${esc(siswa?.nis || '')}" required />
+          <input name="nis" type="text" class="text-mono" value="${esc(siswa?.nis || '')}" required />
         </div>
         <div class="form-group">
           <label>NISN</label>
-          <input name="nisn" type="text" value="${esc(siswa?.nisn || '')}" />
+          <input name="nisn" type="text" class="text-mono" value="${esc(siswa?.nisn || '')}" />
         </div>
         <div class="form-group">
           <label>Kelas</label>
@@ -504,7 +519,7 @@ window.STA = window.STA || {};
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-filters">
-            <input id="guru-search" type="text" placeholder="Cari nama / NIP / username..." style="min-width:220px;" />
+            <input id="guru-search" type="text" class="input-search" placeholder="Cari nama / NIP / username..." />
           </div>
           <div class="toolbar-actions">
             <button id="btn-guru-export" class="btn btn-outline btn-sm">Export CSV</button>
@@ -552,7 +567,7 @@ window.STA = window.STA || {};
       tbody.innerHTML = filtered.map((g) => `
         <tr>
           <td><strong>${esc(g.nama)}</strong></td>
-          <td>${esc(g.nip || '-')}</td>
+          <td class="text-mono">${esc(g.nip || '-')}</td>
           <td>${esc(g.jenis_kelamin || '-')}</td>
           <td><code>${esc(g.username || '-')}</code></td>
           <td>${esc(g.no_hp || '-')}<div class="hint">${esc(g.email || '')}</div></td>
@@ -654,7 +669,7 @@ window.STA = window.STA || {};
     wrap.innerHTML = `
       <div class="form-grid">
         <div class="form-group"><label>Nama Guru *</label><input name="nama" type="text" value="${esc(guru?.nama || '')}" required /></div>
-        <div class="form-group"><label>NIP</label><input name="nip" type="text" value="${esc(guru?.nip || '')}" /></div>
+        <div class="form-group"><label>NIP</label><input name="nip" type="text" class="text-mono" value="${esc(guru?.nip || '')}" /></div>
         <div class="form-group">
           <label>Jenis Kelamin</label>
           <select name="jenis_kelamin">
@@ -926,7 +941,7 @@ window.STA = window.STA || {};
         box.innerHTML = `
           <div class="card">
             <div class="card-header"><h3 class="card-title">Tambah Pengampu Guru - Mapel</h3></div>
-            <form id="gm-form" class="toolbar" style="margin-bottom:0;">
+            <form id="gm-form" class="toolbar mb-0">
               <div class="toolbar-filters">
                 <select name="guru_id" required>
                   <option value="">-- Pilih Guru --</option>
@@ -949,7 +964,7 @@ window.STA = window.STA || {};
                   ${mappings.length ? mappings.map((gm) => `
                     <tr>
                       <td><strong>${esc(gm.guru_nama)}</strong></td>
-                      <td>${esc(gm.nip || '-')}</td>
+                      <td class="text-mono">${esc(gm.nip || '-')}</td>
                       <td>${esc(gm.nama_mapel)}</td>
                       <td><code>${esc(gm.kode_mapel)}</code></td>
                       <td><button class="btn btn-danger-soft btn-sm" data-del-gm="${esc(gm.id)}">Hapus</button></td>
@@ -1026,7 +1041,7 @@ window.STA = window.STA || {};
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-filters">
-            <input id="ortu-search" type="text" placeholder="Cari nama orang tua / username..." style="min-width:240px;" />
+            <input id="ortu-search" type="text" class="input-search" placeholder="Cari nama orang tua / username..." />
           </div>
           <div class="toolbar-actions">
             <button id="btn-ortu-import" class="btn btn-soft">Upload CSV Orang Tua</button>
@@ -1198,7 +1213,7 @@ window.STA = window.STA || {};
     const wrap = document.createElement('form');
     wrap.className = 'form-stack';
     wrap.innerHTML = `
-      <p style="margin:0;">Tautkan siswa ke akun <strong>${esc(ortu.nama_ibu || ortu.nama_ayah || ortu.username)}</strong>:</p>
+      <p class="mt-0 mb-0">Tautkan siswa ke akun <strong>${esc(ortu.nama_ibu || ortu.nama_ayah || ortu.username)}</strong>:</p>
       <div class="form-group">
         <label>Pilih Siswa</label>
         <select name="siswa_id" required>

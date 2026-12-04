@@ -126,12 +126,12 @@ window.STA = window.STA || {};
 
     const wrap = document.createElement('div');
     wrap.innerHTML = `
-      <div class="alert alert-info" style="margin-bottom:14px;">
+      <div class="alert alert-info alert-block">
         <strong>${esc(description)}</strong><br/>
         <span class="hint">Mendukung file <code>.csv</code> (koma <code>,</code> atau titik koma <code>;</code> dari Excel) maupun copy-paste langsung tabel dari Excel / Google Sheets.</span>
       </div>
 
-      <div class="toolbar" style="margin-bottom:12px;">
+      <div class="toolbar mb-sm">
         <div class="toolbar-actions">
           <button type="button" class="btn btn-soft btn-sm" id="imp-dl-tpl">Unduh Template CSV</button>
         </div>
@@ -140,33 +140,33 @@ window.STA = window.STA || {};
 
       <div id="imp-dropzone" class="dropzone" tabindex="0">
         <input id="imp-file" type="file" accept=".csv,.tsv,.txt" class="hidden" />
-        <div style="font-weight:700;">Klik atau seret file CSV ke sini</div>
-        <div class="hint" style="margin-top:4px;">Atau paste isi tabel di kolom teks di bawah ini</div>
+        <div class="text-strong">Klik atau seret file CSV ke sini</div>
+        <div class="hint mt-xs">Atau paste isi tabel di kolom teks di bawah ini</div>
       </div>
 
-      <div class="form-group" style="margin-top:12px;">
+      <div class="form-group mt-md">
         <label for="imp-raw">Data CSV / Paste dari Excel</label>
         <textarea id="imp-raw" rows="5" placeholder="Tempel baris dari Excel atau pilih file .csv..."></textarea>
       </div>
 
-      ${extraControlsHtml ? `<div id="imp-extra" class="form-grid" style="margin-top:12px;">${extraControlsHtml}</div>` : ''}
+      ${extraControlsHtml ? `<div id="imp-extra" class="form-grid mt-md">${extraControlsHtml}</div>` : ''}
 
-      <div id="imp-preview-area" class="hidden" style="margin-top:14px;">
-        <div class="toolbar" style="margin-bottom:8px;">
+      <div id="imp-preview-area" class="hidden mt-md">
+        <div class="toolbar mb-sm">
           <strong id="imp-summary-text">Preview Data</strong>
           <span class="hint">Baris berstatus error tidak akan diunggah jika Anda lanjutkan, atau perbaiki file terlebih dahulu.</span>
         </div>
-        <div class="table-wrap" style="max-height:260px;">
+        <div class="table-wrap table-scroll-sm">
           <table id="imp-preview-table"></table>
         </div>
       </div>
 
-      <div id="imp-progress-wrap" class="hidden" style="margin-top:14px;">
+      <div id="imp-progress-wrap" class="hidden mt-md">
         <div id="imp-progress-label" class="hint">Mengunggah...</div>
         <div class="progress-bar-wrap"><div id="imp-progress-bar" class="progress-bar-fill"></div></div>
       </div>
 
-      <div id="imp-result-area" class="hidden" style="margin-top:14px;"></div>
+      <div id="imp-result-area" class="hidden mt-md"></div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-outline" id="imp-cancel">Tutup</button>
@@ -309,10 +309,10 @@ window.STA = window.STA || {};
         resultArea.innerHTML = `
           <div class="alert ${res.gagal ? 'alert-info' : 'alert-success'}">
             <strong>Import Selesai:</strong> ${res.berhasil} berhasil, ${res.gagal} gagal dari ${res.total} baris.
-            ${errRows.length ? `<button type="button" class="btn btn-outline btn-sm" id="imp-dl-err" style="margin-left:8px;">Unduh Laporan Hasil</button>` : ''}
+            ${errRows.length ? `<button type="button" class="btn btn-outline btn-sm ml-xs" id="imp-dl-err">Unduh Laporan Hasil</button>` : ''}
           </div>
           ${errRows.length ? `
-            <div class="table-wrap" style="max-height:180px; margin-top:8px;">
+            <div class="table-wrap table-scroll-sm mt-sm">
               <table>
                 <thead><tr><th>Baris</th><th>Status</th><th>Keterangan</th></tr></thead>
                 <tbody>
