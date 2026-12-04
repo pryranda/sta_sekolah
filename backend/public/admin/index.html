@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>STA Sekolah — Panel Web Admin</title>
+  <title>STA Sekolah — Portal Web &amp; Absensi Wajah</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -50,8 +50,8 @@
             <span>Manajemen Akademik &amp; Data Master Terstruktur</span>
           </li>
           <li>
-            <span class="hl-icon">📍</span>
-            <span>Monitoring Jadwal &amp; Absensi Berbasis Lokasi</span>
+            <span class="hl-icon">📸</span>
+            <span>Absensi Siswa &amp; Guru dengan Face Recognition Web</span>
           </li>
           <li>
             <span class="hl-icon">💳</span>
@@ -65,19 +65,19 @@
           <span class="login-accent-bar"></span>
           <div>
             <h2>Selamat Datang</h2>
-            <p>Masuk ke Panel Web Admin Sekolah</p>
+            <p>Masuk sebagai Siswa (Absensi Wajah), Guru, Admin, atau Yayasan</p>
           </div>
         </div>
 
         <form id="login-form" class="form-stack">
           <div class="form-group">
-            <label for="login-username">Username</label>
+            <label for="login-username">Username / NIS</label>
             <div class="input-icon-wrap">
               <svg class="input-left-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
                 <circle cx="12" cy="7" r="4"/>
               </svg>
-              <input id="login-username" type="text" placeholder="admin / admin.keuangan" autocomplete="username" required />
+              <input id="login-username" type="text" placeholder="NIS siswa / username" autocomplete="username" required />
             </div>
           </div>
 
@@ -105,7 +105,7 @@
           <div id="login-error" class="alert alert-error hidden"></div>
 
           <button id="login-submit" type="submit" class="btn btn-primary btn-block login-cta">
-            <span>Masuk ke Panel Admin</span>
+            <span>Masuk ke Portal Web</span>
             <span class="cta-arrow">→</span>
           </button>
         </form>
@@ -185,9 +185,11 @@
 
   <script src="api.js"></script>
   <script src="csv.js"></script>
+  <script src="face-engine.js"></script>
   <script src="views-data.js"></script>
   <script src="views-ops.js"></script>
   <script src="views-yayasan.js"></script>
+  <script src="views-face.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

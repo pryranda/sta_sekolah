@@ -22,6 +22,7 @@ window.STA = window.STA || {};
     { id: 'mapel', title: 'Mapel & Pengampu', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
     { id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
     { section: 'Akademik & Keuangan' },
+    { id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },
     { id: 'jadwal', title: 'Jadwal & Libur', subtitle: 'Generator jadwal otomatis & hari libur', render: () => STA.viewsOps.renderJadwal },
     { id: 'pengumuman', title: 'Pengumuman', subtitle: 'Publikasi pengumuman sekolah', render: () => STA.viewsOps.renderPengumuman },
     { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
@@ -38,6 +39,13 @@ window.STA = window.STA || {};
     { section: 'Bendahara & Keuangan' },
     { id: 'dashboard', title: 'Ringkasan Keuangan', subtitle: 'Statistik tagihan & verifikasi SPP', render: () => STA.viewsData.renderDashboard },
     { id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
+    { id: 'face-self', title: 'Absensi Wajah Saya', subtitle: 'Check-In & Check-Out wajah mandiri', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+  ];
+
+  const SELF_FACE_NAV = [
+    { section: 'Absensi Wajah' },
+    { id: 'face-self', title: 'Absensi Wajah', subtitle: 'Pendaftaran wajah & Check-In / Check-Out', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+    { id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat harian Anda', render: () => STA.viewsFace.renderSelfAbsensiHistory },
   ];
 
   const YAYASAN_NAV = [
@@ -57,8 +65,13 @@ window.STA = window.STA || {};
     return Boolean(user && user.role === 'admin' && user.jabatan === 'yayasan');
   }
 
+  function isSelfPortalUser(user = STA.state.user) {
+    return Boolean(user && ['siswa', 'guru'].includes(user.role));
+  }
+
   function getNavList() {
     if (STA.state.user?.role === 'superadmin') return SUPERADMIN_NAV;
+    if (isSelfPortalUser()) return SELF_FACE_NAV;
     if (isYayasanUser()) return YAYASAN_NAV;
     if (isKeuanganUser()) return KEUANGAN_NAV;
     return ADMIN_NAV;
@@ -126,6 +139,10 @@ window.STA = window.STA || {};
   };
 
   STA.navigate = async function (routeId) {
+    if (typeof STA.activeCleanup === 'function') {
+      try { STA.activeCleanup(); } catch { /* ignore */ }
+      STA.activeCleanup = null;
+    }
     const items = getNavList().filter((x) => x.id);
     const target = items.find((x) => x.id === routeId) || items[0];
     if (!target) return;
@@ -169,14 +186,21 @@ window.STA = window.STA || {};
     document.getElementById('sidebar-user-role').textContent =
       user.role === 'superadmin'
         ? 'Admin Aplikasi'
-        : (isYayasanUser(user)
-            ? 'Admin Yayasan'
-            : (isKeuanganUser(user) ? 'Admin Keuangan' : 'Admin Sekolah'));
+        : user.role === 'siswa'
+          ? (user.nama_kelas ? `Siswa • ${user.nama_kelas}` : 'Siswa')
+          : user.role === 'guru'
+            ? 'Guru'
+            : (isYayasanUser(user)
+                ? 'Admin Yayasan'
+                : (isKeuanganUser(user) ? 'Admin Keuangan' : 'Admin Sekolah'));
     document.getElementById('api-badge').textContent = `API: ${getApiUrl().replace(/^https?:\/\//, '')}`;
 
     if (user.role === 'superadmin') {
       document.getElementById('sidebar-school-name').textContent = 'Multi-Sekolah';
       STA.navigate('superadmin-sekolah');
+    } else if (isSelfPortalUser(user)) {
+      STA.loadSchoolHeader();
+      STA.navigate('face-self');
     } else if (isYayasanUser(user)) {
       STA.loadSchoolHeader();
       STA.navigate('yayasan-dashboard');
@@ -208,6 +232,10 @@ window.STA = window.STA || {};
     document.getElementById('sidebar-backdrop').onclick = closeMobileSidebar;
 
     document.getElementById('btn-logout').onclick = () => {
+      if (typeof STA.activeCleanup === 'function') {
+        try { STA.activeCleanup(); } catch { /* ignore */ }
+        STA.activeCleanup = null;
+      }
       clearSession();
       showLogin();
     };
@@ -267,8 +295,8 @@ window.STA = window.STA || {};
           },
         });
         const { token, user } = res.data || {};
-        if (!user || !['admin', 'superadmin'].includes(user.role)) {
-          throw new Error('Panel ini hanya untuk akun Admin Sekolah atau Admin Aplikasi.');
+        if (!user || !['siswa', 'guru', 'admin', 'superadmin'].includes(user.role)) {
+          throw new Error('Akun orang tua silakan gunakan aplikasi mobile.');
         }
         setSession(token, user);
         showApp(user);
@@ -292,9 +320,9 @@ window.STA = window.STA || {};
     try {
       const profile = await apiFetch('/auth/profile');
       const user = profile.data || cachedUser;
-      if (!['admin', 'superadmin'].includes(user.role)) {
+      if (!['siswa', 'guru', 'admin', 'superadmin'].includes(user.role)) {
         clearSession();
-        showLogin('Akun bukan admin.');
+        showLogin('Akun ini hanya tersedia di aplikasi mobile.');
         return;
       }
       setSession(token, user);

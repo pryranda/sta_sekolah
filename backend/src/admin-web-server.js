@@ -18,6 +18,7 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.bin': 'application/octet-stream',
 };
 
 function sendError(res, status, message) {
@@ -54,9 +55,12 @@ const server = http.createServer((req, res) => {
         return sendError(res, 404, 'Not Found');
       }
       const ext = path.extname(targetFile).toLowerCase();
+      const isVendorAsset = relative.startsWith('vendor/') || relative.startsWith('vendor\\');
       res.writeHead(200, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'Cache-Control': isVendorAsset
+          ? 'public, max-age=604800, immutable'
+          : 'no-store, no-cache, must-revalidate',
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'SAMEORIGIN',
       });
