@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <base href="/" />
+  <title>Mesin Absen Wajah — STA Sekolah</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="kiosk-body">
+  <header class="kiosk-header">
+    <div class="kiosk-header-inner">
+      <div class="kiosk-brand">
+        <div class="kiosk-logo-ring">
+          <img id="kiosk-school-logo" class="kiosk-logo hidden" alt="Logo Sekolah" />
+          <img id="kiosk-school-logo-fallback" class="kiosk-logo" src="favicon.png" alt="STA" />
+        </div>
+        <div class="kiosk-school-meta">
+          <h1 id="kiosk-school-name" class="kiosk-school-name">Mesin Absen Wajah Sekolah</h1>
+          <div class="kiosk-meta-row">
+            <span id="kiosk-device-badge" class="kiosk-device-badge">Mesin 1</span>
+            <span id="kiosk-schedule-badge" class="kiosk-schedule-badge hidden"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="kiosk-clock-block" aria-live="off">
+        <div id="kiosk-clock" class="kiosk-clock">--:--:--</div>
+        <div id="kiosk-date" class="kiosk-date">Memuat tanggal...</div>
+      </div>
+
+      <nav class="kiosk-header-actions" aria-label="Kontrol mesin absen">
+        <button id="btn-kiosk-sync" type="button" class="kiosk-hdr-btn" title="Sinkronkan wajah terdaftar terbaru">
+          <span data-icon="history"></span>
+          <span>Sinkron Wajah</span>
+        </button>
+        <button id="btn-kiosk-fullscreen" type="button" class="kiosk-hdr-btn" title="Mode layar penuh">
+          <span data-icon="fullscreen"></span>
+          <span>Layar Penuh</span>
+        </button>
+        <button id="btn-kiosk-settings" type="button" class="kiosk-hdr-btn" title="Pengaturan mesin absen">
+          <span data-icon="settings"></span>
+          <span>Pengaturan Mesin</span>
+        </button>
+        <a href="/" class="kiosk-hdr-btn kiosk-hdr-link" title="Masuk ke Portal Web">
+          <span data-icon="lock"></span>
+          <span>Login Portal</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="kiosk-main">
+    <!-- FIRST-TIME MULTI-SCHOOL PICKER -->
+    <section id="kiosk-school-picker" class="kiosk-picker-wrap hidden" aria-label="Pilih sekolah mesin absen">
+      <div class="card kiosk-picker-card">
+        <div class="kiosk-picker-head">
+          <div class="kiosk-picker-icon" data-icon="building"></div>
+          <div>
+            <h2 class="kiosk-picker-title">Pilih Sekolah untuk Mesin Absen Ini</h2>
+            <p class="hint mt-xs mb-0">
+              Pilihan disimpan di perangkat ini dan dapat diubah kapan saja melalui Pengaturan Mesin.
+            </p>
+          </div>
+        </div>
+        <div class="form-group mb-md">
+          <label for="picker-device-name">Nama Mesin / Lokasi Terminal</label>
+          <input id="picker-device-name" type="text" maxlength="40" placeholder="Contoh: Mesin 1 - Gerbang Utama" />
+        </div>
+        <div id="kiosk-school-list" class="kiosk-school-grid"></div>
+      </div>
+    </section>
+
+    <!-- ERROR / LOADING FALLBACK BEFORE SCHOOL RESOLVED -->
+    <section id="kiosk-boot-state" class="kiosk-picker-wrap">
+      <div class="card kiosk-picker-card">
+        <div class="empty-state" id="kiosk-boot-message">Menghubungkan ke server sekolah...</div>
+      </div>
+    </section>
+
+    <!-- MAIN KIOSK SPLIT WORKSPACE -->
+    <section id="kiosk-workspace" class="hidden" aria-label="Terminal pemindai wajah">
+      <div id="kiosk-http-alert" class="alert alert-info alert-block hidden">
+        <strong>Info Akses Kamera Browser:</strong> Browser memblokir kamera live pada koneksi HTTP non-localhost.
+        Gunakan <strong>HTTPS</strong> atau <strong>localhost</strong> untuk pemindaian kamera otomatis, atau gunakan tombol <strong>Scan dari Foto</strong> di bawah.
+      </div>
+
+      <div class="kiosk-grid">
+        <!-- LEFT: CAMERA STAGE -->
+        <div class="card kiosk-stage-panel">
+          <div class="kiosk-stage-top">
+            <div id="kiosk-status-pill" class="kiosk-status-pill is-loading">Memuat model AI...</div>
+            <span id="kiosk-mode-badge" class="badge badge-blue">Mode: Otomatis</span>
+          </div>
+
+          <div class="kiosk-camera-stage" id="kiosk-camera-stage">
+            <video id="kiosk-video" autoplay muted playsinline></video>
+            <canvas id="kiosk-overlay"></canvas>
+
+            <div class="face-video-placeholder" id="kiosk-placeholder">
+              <span data-icon="camera"></span>
+              <div id="kiosk-placeholder-text">Menyiapkan kamera mesin absen...</div>
+            </div>
+
+            <div id="kiosk-flash-overlay" class="kiosk-flash-overlay hidden" role="status" aria-live="polite">
+              <div id="kiosk-flash-icon" class="kiosk-flash-icon"></div>
+              <div class="kiosk-flash-body">
+                <div class="kiosk-flash-top">
+                  <span id="kiosk-flash-action" class="badge badge-green">Check-In Tercatat</span>
+                  <span id="kiosk-flash-conf" class="kiosk-flash-conf text-mono"></span>
+                </div>
+                <div id="kiosk-flash-name" class="kiosk-flash-name">-</div>
+                <div id="kiosk-flash-sub" class="kiosk-flash-sub">-</div>
+                <div id="kiosk-flash-meta" class="kiosk-flash-meta"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="kiosk-controls">
+            <div class="toolbar-actions">
+              <button id="btn-kiosk-toggle-cam" type="button" class="btn btn-primary">
+                <span data-icon="camera"></span>
+                <span>Mulai Kamera</span>
+              </button>
+              <button id="btn-kiosk-photo" type="button" class="btn btn-outline">
+                <span data-icon="upload"></span>
+                <span>Scan dari Foto</span>
+              </button>
+              <input id="kiosk-photo-input" type="file" accept="image/*" capture="user" class="hidden" />
+            </div>
+            <div id="kiosk-last-sync" class="hint">Belum disinkronkan</div>
+          </div>
+        </div>
+
+        <!-- RIGHT: LIVE ACTIVITY PANEL -->
+        <aside class="card kiosk-activity-panel" aria-label="Aktivitas kehadiran hari ini">
+          <div class="toolbar mb-sm">
+            <div>
+              <h2 class="card-title">Kehadiran Hari Ini</h2>
+              <div class="hint" id="kiosk-today-date-label">Pembaruan real-time</div>
+            </div>
+            <button id="btn-kiosk-refresh-today" type="button" class="btn btn-outline btn-sm">Segarkan</button>
+          </div>
+
+          <div class="kiosk-kpi-row">
+            <div class="kiosk-kpi-box">
+              <div class="stat-label">Siswa Hadir</div>
+              <div id="kpi-siswa-hadir" class="kiosk-kpi-val">0</div>
+            </div>
+            <div class="kiosk-kpi-box">
+              <div class="stat-label">Guru Hadir</div>
+              <div id="kpi-guru-hadir" class="kiosk-kpi-val">0</div>
+            </div>
+            <div class="kiosk-kpi-box is-accent">
+              <div class="stat-label">Total Hadir</div>
+              <div id="kpi-total-hadir" class="kiosk-kpi-val">0</div>
+            </div>
+          </div>
+
+          <div id="kiosk-today-feed" class="kiosk-feed-list">
+            <div class="empty-state">Memuat aktivitas kehadiran...</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL -->
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-box" class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Pengaturan Mesin</h3>
+        <button id="modal-close" type="button" class="icon-btn" aria-label="Tutup" data-icon="x"></button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast-root" class="toast-root"></div>
+
+  <script src="api.js"></script>
+  <script src="face-engine.js"></script>
+  <script src="absen.js"></script>
+</body>
+</html>

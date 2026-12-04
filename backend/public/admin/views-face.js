@@ -20,6 +20,10 @@ window.STA = window.STA || {};
       stopScanner();
     };
 
+    const sekolahId = STA.state.user?.sekolah_id || '';
+    const kioskQuery = sekolahId ? `?sekolah_id=${encodeURIComponent(sekolahId)}` : '';
+    const kioskHref = `absen${kioskQuery}`;
+
     root.innerHTML = `
       <div class="card">
         <div class="toolbar mb-sm">
@@ -27,7 +31,10 @@ window.STA = window.STA || {};
             <h3 class="card-title">Absensi Wajah (Face Recognition)</h3>
             <div class="hint">Deteksi wajah real-time di browser untuk Check-In &amp; Check-Out siswa, guru, dan staf.</div>
           </div>
-          <button id="btn-copy-student-url" class="btn btn-outline btn-sm">${icon('copy', 15)} Salin Link Login Siswa</button>
+          <div class="toolbar-actions">
+            <a href="${esc(kioskHref)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">${icon('camera', 15)} Buka Mesin Absen ↗</a>
+            <button id="btn-copy-kiosk-url" class="btn btn-outline btn-sm">${icon('copy', 15)} Salin Link Mesin Absen</button>
+          </div>
         </div>
         ${!STA.face.isSecureCameraContext() ? `
           <div class="alert alert-info alert-block">
@@ -59,13 +66,13 @@ window.STA = window.STA || {};
     root.querySelectorAll('[data-face-tab]').forEach((b) => {
       b.onclick = () => setTab(b.dataset.faceTab);
     });
-    root.querySelector('#btn-copy-student-url')?.addEventListener('click', async () => {
-      const url = `${window.location.origin}/`;
+    root.querySelector('#btn-copy-kiosk-url')?.addEventListener('click', async () => {
+      const url = `${window.location.origin}/absen${kioskQuery}`;
       try {
         await navigator.clipboard.writeText(url);
-        toast(`Link login disalin: ${url}`, 'success');
+        toast(`Link mesin absen disalin: ${url}`, 'success');
       } catch {
-        window.prompt('Salin link login berikut untuk siswa:', url);
+        window.prompt('Salin link mesin absen berikut untuk perangkat sekolah:', url);
       }
     });
 
@@ -639,13 +646,11 @@ window.STA = window.STA || {};
   }
 
   // ====================================================================
-  // SELF-SERVICE: ABSENSI WAJAH SISWA / GURU / STAF DI WEB
+  // SELF-SERVICE: FOTO WAJAH PEMBANDING SISWA / GURU / STAF DI PORTAL
   // ====================================================================
   async function renderSelfFaceAbsensi(root) {
     let running = false;
     let timerId = null;
-    let matcher = null;
-    let lastMatch = null;
     let reEnrollMode = false;
     let enrollSamples = [];
 
@@ -673,19 +678,9 @@ window.STA = window.STA || {};
       const enrolled = Boolean(d.enrolled);
       const showEnroll = !enrolled || reEnrollMode;
 
-      const descriptors = Array.isArray(d.descriptors) ? d.descriptors : [];
-      if (descriptors.length) {
-        await STA.face.ensureLoaded().catch(() => {});
-        matcher = STA.face.buildMatcher(
-          [{ person_type: person.person_type, person_id: person.person_id, descriptors }],
-          0.52
-        );
-      } else {
-        matcher = null;
-      }
-
       const checkedIn = Boolean(today && today.jam_masuk);
       const checkedOut = Boolean(today && today.jam_pulang);
+      const canViewHistory = ['siswa', 'guru'].includes(STA.state.user?.role);
 
       root.innerHTML = `
         <div class="stats-grid">
@@ -700,76 +695,107 @@ window.STA = window.STA || {};
             <div class="hint">${esc(sekolah.nama || '-')}</div>
           </div>
           <div class="stat-card ${checkedIn ? 'accent' : ''}">
-            <div class="kpi-head"><div class="stat-label">Absensi Hari Ini</div>${icon(checkedIn ? 'check' : 'calendar', 20)}</div>
+            <div class="kpi-head"><div class="stat-label">Status Kehadiran Hari Ini</div>${icon(checkedIn ? 'check' : 'calendar', 20)}</div>
             <div class="stat-value-md">
-              ${checkedIn ? `Masuk ${esc(formatTime(today.jam_masuk))}${checkedOut ? ` • Pulang ${esc(formatTime(today.jam_pulang))}` : ''}` : 'Belum Check-In'}
+              ${checkedIn ? `Masuk ${esc(formatTime(today.jam_masuk))}${checkedOut ? ` – Pulang ${esc(formatTime(today.jam_pulang))}` : ''}` : 'Belum Tercatat'}
             </div>
-            <div class="hint">${checkedIn ? (today.is_terlambat ? '<span class="text-danger">Terlambat</span>' : '<span class="text-success">Tepat Waktu</span>') : 'Silakan scan wajah untuk absen'}</div>
+            <div class="hint">${checkedIn ? (today.is_terlambat ? '<span class="text-danger">Terlambat</span>' : '<span class="text-success">Tepat Waktu</span>') : 'Scan wajah di mesin absensi sekolah'}</div>
           </div>
           <div class="stat-card">
-            <div class="kpi-head"><div class="stat-label">Data Wajah</div>${icon('scan', 20)}</div>
+            <div class="kpi-head"><div class="stat-label">Status Foto Pembanding</div>${icon('scan', 20)}</div>
             <div class="stat-value-md">${enrolled ? `Terdaftar (${esc(d.sample_count)} sampel)` : 'Belum Terdaftar'}</div>
-            <div class="hint">${enrolled ? 'Siap digunakan untuk absen' : 'Rekam wajah terlebih dahulu'}</div>
+            <div class="hint">${enrolled ? 'Siap dikenali mesin absensi' : 'Rekam foto wajah terlebih dahulu'}</div>
           </div>
         </div>
 
-        ${!STA.face.isSecureCameraContext() ? `
+        ${showEnroll && !STA.face.isSecureCameraContext() ? `
           <div class="alert alert-info alert-block">
             <strong>Catatan Browser:</strong> Kamera live otomatis membutuhkan <strong>HTTPS</strong> atau <strong>localhost</strong>.
-            Pada koneksi HTTP saat ini, Anda tetap bisa memakai tombol <strong>Ambil / Unggah Foto</strong>.
+            Pada koneksi HTTP saat ini, Anda tetap dapat memakai tombol <strong>Unggah / Ambil Foto</strong> di bawah.
           </div>
         ` : ''}
 
         <div class="face-kiosk-grid">
           <div class="card">
-            <div class="toolbar">
-              <div>
-                <h3 class="card-title">${showEnroll ? 'Pendaftaran Wajah Anda' : 'Scanner Absensi Wajah'}</h3>
-                <div class="hint" id="self-status-text">${showEnroll ? 'Rekam 1–3 foto wajah Anda agar sistem dapat mengenali Anda.' : 'Nyalakan kamera, posisikan wajah Anda, lalu klik Check-In / Check-Out.'}</div>
+            ${!showEnroll ? `
+              <div class="toolbar mb-md">
+                <div>
+                  <h3 class="card-title">Foto Wajah Pembanding</h3>
+                  <div class="hint">Data wajah pembanding digunakan oleh Mesin Absen Wajah sekolah saat Anda absen harian.</div>
+                </div>
               </div>
-              <div class="toolbar-actions">
-                <button id="self-toggle-cam" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
-                ${enrolled && !showEnroll ? '<button id="self-open-reenroll" class="btn btn-outline btn-sm">Rekam Ulang Wajah</button>' : ''}
-                ${reEnrollMode ? '<button id="self-cancel-reenroll" class="btn btn-outline btn-sm">Kembali ke Absen</button>' : ''}
+
+              <div class="self-enrolled-box">
+                <div class="self-enrolled-icon">${icon('check', 24)}</div>
+                <div class="self-enrolled-content">
+                  <h4 class="self-enrolled-title">Foto Wajah Sudah Terdaftar</h4>
+                  <p class="self-enrolled-desc">
+                    Data wajah pembanding Anda telah tersimpan dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong> (<code>/absen</code>) tanpa perlu login kembali.
+                  </p>
+                  <div class="self-enrolled-meta">
+                    <span class="badge badge-green">${esc(d.sample_count)} sampel tersimpan</span>
+                    ${d.enrolled_at ? `<span class="hint">Diperbarui ${esc(formatDate(d.enrolled_at))}</span>` : ''}
+                  </div>
+                  <div class="flex-row flex-wrap gap-sm mt-md">
+                    <button id="self-open-reenroll" type="button" class="btn btn-primary">${icon('camera', 16)} Perbarui / Rekam Ulang Foto Wajah</button>
+                    ${canViewHistory ? `<button id="self-go-history" type="button" class="btn btn-outline">${icon('history', 16)} Lihat Riwayat Absensi</button>` : ''}
+                  </div>
+                </div>
               </div>
-            </div>
-
-            <div class="face-video-wrap">
-              <video id="self-video" autoplay muted playsinline></video>
-              <canvas id="self-overlay"></canvas>
-              <div class="face-video-placeholder" id="self-placeholder">
-                ${icon('scan', 40)}
-                <div>Klik <strong>Mulai Kamera</strong> atau gunakan <strong>Ambil / Unggah Foto</strong> di bawah.</div>
+            ` : `
+              <div class="toolbar">
+                <div>
+                  <h3 class="card-title">${reEnrollMode ? 'Perbarui Foto Wajah Pembanding' : 'Pendaftaran Foto Wajah Pembanding'}</h3>
+                  <div class="hint" id="self-status-text">Ambil 1–3 sampel foto wajah Anda agar dikenali oleh mesin absensi sekolah.</div>
+                </div>
+                <div class="toolbar-actions">
+                  <button id="self-toggle-cam" type="button" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
+                  ${reEnrollMode ? '<button id="self-cancel-reenroll" type="button" class="btn btn-outline btn-sm">Batal</button>' : ''}
+                </div>
               </div>
-            </div>
 
-            <div id="self-banner" class="face-result-banner hidden"></div>
+              <div class="face-video-wrap">
+                <video id="self-video" autoplay muted playsinline></video>
+                <canvas id="self-overlay"></canvas>
+                <div class="face-video-placeholder" id="self-placeholder">
+                  ${icon('scan', 40)}
+                  <div>Klik <strong>Mulai Kamera</strong> untuk mengambil sampel wajah, atau gunakan <strong>Unggah / Ambil Foto</strong> di bawah.</div>
+                </div>
+              </div>
 
-            <div class="flex-row flex-wrap gap-sm mt-md">
-              ${showEnroll ? `
-                <button id="self-capture-sample" class="btn btn-primary" disabled>Ambil Sampel Wajah (0/3)</button>
-                <button id="self-save-enroll" class="btn btn-outline" disabled>Simpan Wajah</button>
-                <button id="self-upload-enroll-btn" class="btn btn-outline">${icon('upload', 16)} Unggah / Ambil Foto</button>
+              <div id="self-banner" class="face-result-banner hidden"></div>
+
+              <div class="flex-row flex-wrap gap-sm mt-md">
+                <button id="self-capture-sample" type="button" class="btn btn-primary" disabled>Ambil Sampel Wajah (0/3)</button>
+                <button id="self-save-enroll" type="button" class="btn btn-outline" disabled>Simpan Foto Pembanding</button>
+                <button id="self-upload-enroll-btn" type="button" class="btn btn-outline">${icon('upload', 16)} Unggah / Ambil Foto</button>
                 <input id="self-upload-enroll-input" type="file" accept="image/*" capture="user" multiple class="hidden" />
-              ` : `
-                <button id="self-btn-checkin" class="btn btn-primary" ${checkedIn ? 'disabled' : ''}>${icon(checkedIn ? 'check' : 'scan', 16)} ${checkedIn ? 'Sudah Check-In' : 'Scan Wajah &amp; Check-In'}</button>
-                <button id="self-btn-checkout" class="btn btn-outline" ${!checkedIn || checkedOut ? 'disabled' : ''}>${icon(checkedOut ? 'check' : 'scan', 16)} ${checkedOut ? 'Sudah Check-Out' : 'Scan Wajah &amp; Check-Out'}</button>
-                <button id="self-photo-absen-btn" class="btn btn-outline">${icon('upload', 16)} Absen via Foto</button>
-                <input id="self-photo-absen-input" type="file" accept="image/*" capture="user" class="hidden" />
-              `}
-            </div>
+              </div>
+            `}
           </div>
 
           <div class="card">
             <h3 class="card-title mb-sm">Panduan Singkat</h3>
             <ol class="guide-list">
-              <li>Pastikan wajah terlihat jelas, tidak tertutup masker/kacamata gelap, dan pencahayaan cukup.</li>
-              <li>${showEnroll ? 'Ambil 1–3 sampel wajah (hadap lurus & sedikit serong) lalu klik <strong>Simpan Wajah</strong>.' : 'Nyalakan kamera hingga muncul kotak hijau bertuliskan nama Anda, lalu klik <strong>Check-In</strong> atau <strong>Check-Out</strong>.'}</li>
-              <li>Server akan memverifikasi kecocokan wajah dengan data akun Anda sebelum mencatat kehadiran.</li>
+              <li>Portal ini khusus digunakan untuk mendaftarkan atau memperbarui <strong>Foto Wajah Pembanding</strong> Anda.</li>
+              <li>Pastikan wajah terlihat jelas tanpa masker atau kacamata gelap dan pencahayaan cukup saat mengambil <strong>1–3 sampel foto</strong> (hadap lurus dan sedikit serong) lalu klik <strong>Simpan Foto Pembanding</strong>.</li>
+              <li>Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah sekolah</strong> (<code>/absen</code>) tanpa perlu login kembali.</li>
             </ol>
           </div>
         </div>
       `;
+
+      if (!showEnroll) {
+        root.querySelector('#self-open-reenroll')?.addEventListener('click', () => {
+          reEnrollMode = true;
+          enrollSamples = [];
+          loadAndRender();
+        });
+        root.querySelector('#self-go-history')?.addEventListener('click', () => {
+          STA.navigate('face-history');
+        });
+        return;
+      }
 
       const vid = root.querySelector('#self-video');
       const cvs = root.querySelector('#self-overlay');
@@ -777,6 +803,10 @@ window.STA = window.STA || {};
       const statusText = root.querySelector('#self-status-text');
       const banner = root.querySelector('#self-banner');
       const toggleCamBtn = root.querySelector('#self-toggle-cam');
+      const capBtn = root.querySelector('#self-capture-sample');
+      const saveBtn = root.querySelector('#self-save-enroll');
+      const upBtn = root.querySelector('#self-upload-enroll-btn');
+      const upInp = root.querySelector('#self-upload-enroll-input');
 
       function showSelfBanner(type, title, detail) {
         banner.className = `face-result-banner ${type}`;
@@ -791,21 +821,9 @@ window.STA = window.STA || {};
             const det = await STA.face.detectSingleDescriptor(vid, 320);
             if (!running) return;
             if (!det) {
-              lastMatch = null;
               STA.face.clearCanvas(cvs);
-            } else if (showEnroll) {
-              lastMatch = det;
-              STA.face.drawDetectionBox(cvs, vid, det, { label: 'Wajah Terdeteksi', color: '#2d65eb' });
-            } else if (matcher) {
-              const m = matcher.findBestMatch(det.rawDescriptor);
-              const conf = STA.face.distanceToConfidence(m.distance);
-              if (m.label === 'unknown') {
-                lastMatch = null;
-                STA.face.drawDetectionBox(cvs, vid, det, { label: `Tidak cocok (${conf}%)`, color: '#ef4444' });
-              } else {
-                lastMatch = { ...det, confidence: conf };
-                STA.face.drawDetectionBox(cvs, vid, det, { label: `${person.nama} (${conf}% cocok)`, color: '#16a34a' });
-              }
+            } else {
+              STA.face.drawDetectionBox(cvs, vid, det, { label: 'Wajah Terdeteksi', color: '#2563EB' });
             }
           }
         } catch {
@@ -820,8 +838,7 @@ window.STA = window.STA || {};
           placeholder.classList.remove('hidden');
           toggleCamBtn.innerHTML = `${icon('camera', 16)} Mulai Kamera`;
           toggleCamBtn.className = 'btn btn-primary';
-          const capBtn = root.querySelector('#self-capture-sample');
-          if (capBtn) capBtn.disabled = true;
+          capBtn.disabled = true;
           return;
         }
         try {
@@ -832,11 +849,8 @@ window.STA = window.STA || {};
           running = true;
           toggleCamBtn.innerHTML = `${icon('x', 16)} Hentikan Kamera`;
           toggleCamBtn.className = 'btn btn-danger';
-          statusText.textContent = showEnroll
-            ? 'Kamera aktif. Klik Ambil Sampel Wajah (1–3 kali).'
-            : 'Kamera aktif. Arahkan wajah Anda ke kamera.';
-          const capBtn = root.querySelector('#self-capture-sample');
-          if (capBtn) capBtn.disabled = enrollSamples.length >= 3;
+          statusText.textContent = 'Kamera aktif. Klik Ambil Sampel Wajah (1–3 kali) lalu Simpan Foto Pembanding.';
+          capBtn.disabled = enrollSamples.length >= 3;
           selfLoop();
         } catch (err) {
           toast(err.message, 'error');
@@ -846,136 +860,75 @@ window.STA = window.STA || {};
         }
       };
 
-      root.querySelector('#self-open-reenroll')?.addEventListener('click', () => {
-        reEnrollMode = true;
-        enrollSamples = [];
-        loadAndRender();
-      });
       root.querySelector('#self-cancel-reenroll')?.addEventListener('click', () => {
         reEnrollMode = false;
         enrollSamples = [];
         loadAndRender();
       });
 
-      if (showEnroll) {
-        const capBtn = root.querySelector('#self-capture-sample');
-        const saveBtn = root.querySelector('#self-save-enroll');
-        const upBtn = root.querySelector('#self-upload-enroll-btn');
-        const upInp = root.querySelector('#self-upload-enroll-input');
-
-        capBtn.onclick = async () => {
-          if (enrollSamples.length >= 3) return;
-          capBtn.disabled = true;
-          try {
-            const det = await STA.face.detectSingleDescriptor(vid, 416);
-            if (!det) {
-              toast('Wajah belum terdeteksi jelas di kamera.', 'error');
-              return;
-            }
-            enrollSamples.push(det.descriptor);
-            STA.face.playChime(true);
-            capBtn.textContent = `Ambil Sampel Wajah (${enrollSamples.length}/3)`;
-            saveBtn.disabled = false;
-            showSelfBanner('info', `Sampel ${enrollSamples.length} Tersimpan`, 'Klik Simpan Wajah atau ambil hingga 3 sampel.');
-          } finally {
-            capBtn.disabled = enrollSamples.length >= 3;
-          }
-        };
-
-        saveBtn.onclick = async () => {
-          if (!enrollSamples.length) return;
-          saveBtn.disabled = true;
-          try {
-            const saved = await apiFetch('/face/self/enroll', {
-              method: 'POST',
-              body: { descriptors: enrollSamples },
-            });
-            toast(saved.message || 'Wajah berhasil didaftarkan', 'success');
-            reEnrollMode = false;
-            enrollSamples = [];
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-            saveBtn.disabled = false;
-          }
-        };
-
-        upBtn.onclick = () => upInp.click();
-        upInp.onchange = async () => {
-          const files = Array.from(upInp.files || []).slice(0, 3);
-          upInp.value = '';
-          if (!files.length) return;
-          try {
-            statusText.textContent = 'Memproses foto wajah...';
-            const vectors = [];
-            for (const f of files) {
-              const resDet = await STA.face.detectDescriptorFromFile(f);
-              vectors.push(resDet.descriptor);
-            }
-            const saved = await apiFetch('/face/self/enroll', {
-              method: 'POST',
-              body: { descriptors: vectors },
-            });
-            STA.face.playChime(true);
-            toast(saved.message || 'Wajah berhasil didaftarkan', 'success');
-            reEnrollMode = false;
-            enrollSamples = [];
-            await loadAndRender();
-          } catch (err) {
-            toast(err.message, 'error');
-            showSelfBanner('error', 'Gagal Memproses Foto', err.message);
-          }
-        };
-      } else {
-        async function submitSelfAttendance(mode, descriptor) {
-          const pos = await STA.face.getOptionalPosition();
-          const r = await apiFetch('/face/self/attendance', {
-            method: 'POST',
-            body: { descriptor, mode, ...pos },
-          });
-          STA.face.playChime(true);
-          toast(r.message || 'Absensi berhasil', 'success');
-          await loadAndRender();
-        }
-
-        async function handleCameraAttendance(mode) {
-          if (!running || vid.readyState < 2) {
-            toast('Nyalakan kamera terlebih dahulu atau gunakan tombol Absen via Foto.', 'error');
+      capBtn.onclick = async () => {
+        if (enrollSamples.length >= 3) return;
+        capBtn.disabled = true;
+        try {
+          const det = await STA.face.detectSingleDescriptor(vid, 416);
+          if (!det) {
+            toast('Wajah belum terdeteksi jelas di kamera.', 'error');
             return;
           }
-          try {
-            const det = await STA.face.detectSingleDescriptor(vid, 416);
-            if (!det) throw new Error('Wajah belum terdeteksi di kamera.');
-            await submitSelfAttendance(mode, det.descriptor);
-          } catch (err) {
-            STA.face.playChime(false);
-            toast(err.message, 'error');
-            showSelfBanner('error', 'Verifikasi Wajah Gagal', err.message);
-          }
+          enrollSamples.push(det.descriptor);
+          STA.face.playChime(true);
+          capBtn.textContent = `Ambil Sampel Wajah (${enrollSamples.length}/3)`;
+          saveBtn.disabled = false;
+          showSelfBanner('info', `Sampel ${enrollSamples.length} Tersimpan`, 'Klik Simpan Foto Pembanding atau ambil hingga 3 sampel.');
+        } finally {
+          capBtn.disabled = enrollSamples.length >= 3;
         }
+      };
 
-        root.querySelector('#self-btn-checkin').onclick = () => handleCameraAttendance('checkin');
-        root.querySelector('#self-btn-checkout').onclick = () => handleCameraAttendance('checkout');
+      saveBtn.onclick = async () => {
+        if (!enrollSamples.length) return;
+        saveBtn.disabled = true;
+        try {
+          const saved = await apiFetch('/face/self/enroll', {
+            method: 'POST',
+            body: { descriptors: enrollSamples },
+          });
+          toast(saved.message || 'Foto wajah pembanding berhasil disimpan', 'success');
+          reEnrollMode = false;
+          enrollSamples = [];
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          saveBtn.disabled = false;
+        }
+      };
 
-        const photoBtn = root.querySelector('#self-photo-absen-btn');
-        const photoInp = root.querySelector('#self-photo-absen-input');
-        photoBtn.onclick = () => photoInp.click();
-        photoInp.onchange = async () => {
-          const file = photoInp.files?.[0];
-          photoInp.value = '';
-          if (!file) return;
-          try {
-            statusText.textContent = 'Memeriksa wajah dari foto...';
-            const det = await STA.face.detectDescriptorFromFile(file);
-            const mode = checkedIn ? 'checkout' : 'checkin';
-            await submitSelfAttendance(mode, det.descriptor);
-          } catch (err) {
-            STA.face.playChime(false);
-            toast(err.message, 'error');
-            showSelfBanner('error', 'Absen via Foto Gagal', err.message);
+      upBtn.onclick = () => upInp.click();
+      upInp.onchange = async () => {
+        const files = Array.from(upInp.files || []).slice(0, 3);
+        upInp.value = '';
+        if (!files.length) return;
+        try {
+          statusText.textContent = 'Memproses foto wajah...';
+          const vectors = [];
+          for (const f of files) {
+            const resDet = await STA.face.detectDescriptorFromFile(f);
+            vectors.push(resDet.descriptor);
           }
-        };
-      }
+          const saved = await apiFetch('/face/self/enroll', {
+            method: 'POST',
+            body: { descriptors: vectors },
+          });
+          STA.face.playChime(true);
+          toast(saved.message || 'Foto wajah pembanding berhasil disimpan', 'success');
+          reEnrollMode = false;
+          enrollSamples = [];
+          await loadAndRender();
+        } catch (err) {
+          toast(err.message, 'error');
+          showSelfBanner('error', 'Gagal Memproses Foto', err.message);
+        }
+      };
     }
 
     await loadAndRender();

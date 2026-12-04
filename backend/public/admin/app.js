@@ -39,13 +39,13 @@ window.STA = window.STA || {};
     { section: 'Bendahara & Keuangan' },
     { icon: 'wallet', id: 'dashboard', title: 'Ringkasan Keuangan', subtitle: 'Statistik tagihan & verifikasi SPP', render: () => STA.viewsData.renderDashboard },
     { icon: 'wallet', id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
-    { icon: 'scan', id: 'face-self', title: 'Absensi Wajah Saya', subtitle: 'Check-In & Check-Out wajah mandiri', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+    { icon: 'scan', id: 'face-self', title: 'Foto Wajah Saya', subtitle: 'Rekam atau perbarui foto wajah pembanding', render: () => STA.viewsFace.renderSelfFaceAbsensi },
   ];
 
   const SELF_FACE_NAV = [
     { section: 'Absensi Wajah' },
-    { icon: 'scan', id: 'face-self', title: 'Absensi Wajah', subtitle: 'Pendaftaran wajah & Check-In / Check-Out', render: () => STA.viewsFace.renderSelfFaceAbsensi },
-    { icon: 'history', id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat harian Anda', render: () => STA.viewsFace.renderSelfAbsensiHistory },
+    { icon: 'scan', id: 'face-self', title: 'Foto Wajah Pembanding', subtitle: 'Rekam atau perbarui foto wajah untuk mesin absensi', render: () => STA.viewsFace.renderSelfFaceAbsensi },
+    { icon: 'history', id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat hasil scan mesin absensi', render: () => STA.viewsFace.renderSelfAbsensiHistory },
   ];
 
   const YAYASAN_NAV = [
