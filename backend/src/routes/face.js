@@ -133,7 +133,7 @@ router.post('/self/enroll', asyncHandler(async (req, res) => {
     sample_count: descriptors.length,
     person: target,
   }, needsApproval
-    ? `Foto wajah ${target.nama} berhasil dikirim (${descriptors.length} sampel) dan menunggu persetujuan Admin Sekolah sebelum dapat digunakan untuk absen.`
+    ? `Foto wajah ${target.nama} berhasil dikirim (${descriptors.length} sampel) dan menunggu persetujuan Wali Kelas atau Admin Sekolah sebelum dapat digunakan untuk absen.`
     : `Wajah ${target.nama} berhasil didaftarkan (${descriptors.length} sampel)`);
 }));
 
@@ -161,7 +161,7 @@ router.post('/self/attendance', asyncHandler(async (req, res) => {
     return fail(res, 'Wajah Anda belum terdaftar. Silakan rekam wajah terlebih dahulu.', 400);
   }
   if (profile.approval_status === 'pending') {
-    return fail(res, 'Foto wajah Anda masih menunggu persetujuan Admin Sekolah sebelum dapat digunakan untuk absen.', 403);
+    return fail(res, 'Foto wajah Anda masih menunggu persetujuan Wali Kelas atau Admin Sekolah sebelum dapat digunakan untuk absen.', 403);
   }
   if (profile.approval_status === 'rejected') {
     return fail(res, 'Foto wajah Anda ditolak oleh Admin Sekolah. Silakan unggah/rekam ulang foto wajah yang jelas.', 403);
@@ -622,6 +622,153 @@ router.get('/admin/today', ...onlySchoolAdmin, asyncHandler(async (req, res) => 
     },
     logs,
   }, 'Log absensi hari ini dimuat');
+}));
+
+// ====================================================================
+// WALI KELAS (Guru) — PERSETUJUAN FOTO WAJAH SISWA KELAS PERWALIAN
+// ====================================================================
+
+router.get('/wali-kelas/roster', requireRole('guru'), asyncHandler(async (req, res) => {
+  await ensureFaceSchema();
+  if (!req.guru) {
+    return ok(res, { is_wali_kelas: false, kelas: [], siswa: [] }, 'Data guru tidak ditemukan', {
+      total: 0, enrolled: 0, pending: 0, rejected: 0,
+    });
+  }
+
+  const sekolahId = req.user.sekolah_id;
+  const kelasList = await query(
+    `SELECT id, nama_kelas, tingkat
+       FROM kelas
+      WHERE sekolah_id = ? AND wali_kelas_id = ?
+      ORDER BY tingkat, nama_kelas`,
+    [sekolahId, req.guru.id]
+  );
+
+  if (!kelasList.length) {
+    return ok(res, { is_wali_kelas: false, kelas: [], siswa: [] }, 'Akun guru ini bukan wali kelas', {
+      total: 0, enrolled: 0, pending: 0, rejected: 0,
+    });
+  }
+
+  const tanggal = todayStr();
+  const kelasIds = kelasList.map((k) => k.id);
+  const placeholders = kelasIds.map(() => '?').join(',');
+
+  const [siswaRows, faceRows] = await Promise.all([
+    query(
+      `SELECT s.id, s.nama, s.nis AS kode, k.id AS kelas_id, k.nama_kelas AS sublabel,
+              a.jam_masuk, a.jam_pulang, a.status AS absen_status
+         FROM siswa s
+         JOIN kelas k ON k.id = s.kelas_id
+         LEFT JOIN absensi a ON a.siswa_id = s.id AND a.tanggal = ?
+        WHERE s.sekolah_id = ? AND s.status = 'aktif' AND s.kelas_id IN (${placeholders})
+        ORDER BY k.tingkat, k.nama_kelas, s.nama`,
+      [tanggal, sekolahId, ...kelasIds]
+    ),
+    query(
+      `SELECT fp.person_id, fp.sample_count, fp.approval_status, fp.approved_at,
+              fp.reject_note, fp.preview_data, fp.updated_at
+         FROM face_profiles fp
+         JOIN siswa s ON s.id = fp.person_id
+        WHERE fp.sekolah_id = ? AND fp.person_type = 'siswa' AND s.kelas_id IN (${placeholders})`,
+      [sekolahId, ...kelasIds]
+    ),
+  ]);
+
+  const faceMap = new Map(faceRows.map((f) => [f.person_id, f]));
+  const list = siswaRows.map((r) => {
+    const fp = faceMap.get(r.id);
+    const approvalStatus = fp ? (fp.approval_status || 'approved') : null;
+    return {
+      person_type: 'siswa',
+      person_id: r.id,
+      nama: r.nama,
+      kode: r.kode || '',
+      kelas_id: r.kelas_id,
+      sublabel: r.sublabel || '',
+      has_face: Boolean(fp),
+      approval_status: approvalStatus,
+      approved_at: fp?.approved_at || null,
+      reject_note: fp?.reject_note || null,
+      preview_data: fp?.preview_data || null,
+      sample_count: fp ? toNum(fp.sample_count) : 0,
+      face_updated_at: fp?.updated_at || null,
+      jam_masuk: r.jam_masuk || null,
+      jam_pulang: r.jam_pulang || null,
+      absen_status: r.absen_status || null,
+    };
+  });
+
+  list.sort((a, b) => {
+    const rank = (x) => (x.approval_status === 'pending' ? 0 : (x.approval_status === 'rejected' ? 1 : 2));
+    return rank(a) - rank(b);
+  });
+
+  return ok(res, {
+    is_wali_kelas: true,
+    kelas: kelasList,
+    siswa: list,
+  }, 'Daftar foto wajah siswa kelas perwalian dimuat', {
+    total: list.length,
+    enrolled: list.filter((x) => x.approval_status === 'approved').length,
+    pending: list.filter((x) => x.approval_status === 'pending').length,
+    rejected: list.filter((x) => x.approval_status === 'rejected').length,
+  });
+}));
+
+router.post('/wali-kelas/siswa/:siswaId/review', requireRole('guru'), asyncHandler(async (req, res) => {
+  await ensureFaceSchema();
+  if (!req.guru) return fail(res, 'Profil guru tidak ditemukan', 403);
+
+  const action = String(req.body?.action || '').trim().toLowerCase();
+  if (!['approve', 'approved', 'reject', 'rejected'].includes(action)) {
+    return fail(res, "Action harus 'approve' atau 'reject'", 400);
+  }
+  const isApprove = action.startsWith('approve');
+
+  const siswa = await queryOne(
+    `SELECT s.id, s.nama, s.nis, k.id AS kelas_id, k.nama_kelas, k.wali_kelas_id
+       FROM siswa s
+       JOIN kelas k ON k.id = s.kelas_id
+      WHERE s.id = ? AND s.sekolah_id = ? AND s.status = 'aktif'
+      LIMIT 1`,
+    [req.params.siswaId, req.user.sekolah_id]
+  );
+  if (!siswa || siswa.wali_kelas_id !== req.guru.id) {
+    return fail(res, 'Akses ditolak: Anda hanya dapat meninjau foto wajah siswa di kelas perwalian Anda', 403);
+  }
+
+  const row = await queryOne(
+    `SELECT id FROM face_profiles
+      WHERE sekolah_id = ? AND person_type = 'siswa' AND person_id = ?
+      LIMIT 1`,
+    [req.user.sekolah_id, siswa.id]
+  );
+  if (!row) return fail(res, `Siswa ${siswa.nama} belum mengirim foto sampel wajah`, 404);
+
+  const note = isApprove
+    ? null
+    : (String(req.body?.note || '').trim().slice(0, 250) || 'Foto wajah belum sesuai, silakan rekam ulang dengan wajah terlihat jelas.');
+  const nextStatus = isApprove ? 'approved' : 'rejected';
+
+  await query(
+    `UPDATE face_profiles
+        SET approval_status = ?, approved_by = ?, approved_at = NOW(), reject_note = ?
+      WHERE id = ?`,
+    [nextStatus, req.user.id, note, row.id]
+  );
+
+  return ok(res, {
+    person_type: 'siswa',
+    person_id: siswa.id,
+    nama: siswa.nama,
+    nama_kelas: siswa.nama_kelas,
+    approval_status: nextStatus,
+    reject_note: note,
+  }, isApprove
+    ? `Foto wajah ${siswa.nama} (${siswa.nama_kelas}) disetujui oleh Wali Kelas dan siap digunakan untuk absensi`
+    : `Foto wajah ${siswa.nama} (${siswa.nama_kelas}) ditolak`);
 }));
 
 module.exports = router;

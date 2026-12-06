@@ -11,6 +11,9 @@ window.STA = window.STA || {};
     activeRoute: 'dashboard',
     pendingCount: 0,
     facePendingCount: 0,
+    isWaliKelas: false,
+    waliKelasLabel: '',
+    waliPendingCount: 0,
   };
 
   const ADMIN_NAV = [
@@ -48,6 +51,11 @@ window.STA = window.STA || {};
     { icon: 'history', id: 'face-history', title: 'Riwayat Absensi', subtitle: 'Rekap kehadiran & riwayat hasil scan mesin absensi', render: () => STA.viewsFace.renderSelfAbsensiHistory },
   ];
 
+  const WALI_KELAS_EXTRA_NAV = [
+    { section: 'Wali Kelas' },
+    { icon: 'check', id: 'face-wali-approval', title: 'Persetujuan Foto Siswa', subtitle: 'Tinjau & setujui foto wajah siswa kelas perwalian', badgeKey: 'waliPending', render: () => STA.viewsFace.renderWaliKelasFaceApproval },
+  ];
+
   const YAYASAN_NAV = [
     { section: 'Manajemen Yayasan' },
     { icon: 'dashboard', id: 'yayasan-dashboard', title: 'Dashboard Yayasan', subtitle: 'Ringkasan gabungan lintas jenjang', render: () => STA.viewsYayasan.renderYayasanDashboard },
@@ -71,7 +79,12 @@ window.STA = window.STA || {};
 
   function getNavList() {
     if (STA.state.user?.role === 'superadmin') return SUPERADMIN_NAV;
-    if (isSelfPortalUser()) return SELF_FACE_NAV;
+    if (isSelfPortalUser()) {
+      if (STA.state.user?.role === 'guru' && STA.state.isWaliKelas) {
+        return [...WALI_KELAS_EXTRA_NAV, ...SELF_FACE_NAV];
+      }
+      return SELF_FACE_NAV;
+    }
     if (isYayasanUser()) return YAYASAN_NAV;
     if (isKeuanganUser()) return KEUANGAN_NAV;
     return ADMIN_NAV;
@@ -88,7 +101,9 @@ window.STA = window.STA || {};
         ? `<span class="nav-pill" id="nav-pill-pending">${STA.state.pendingCount}</span>`
         : (item.badgeKey === 'facePending' && STA.state.facePendingCount > 0
             ? `<span class="nav-pill" id="nav-pill-face-pending">${STA.state.facePendingCount}</span>`
-            : '');
+            : (item.badgeKey === 'waliPending' && STA.state.waliPendingCount > 0
+                ? `<span class="nav-pill" id="nav-pill-wali-pending">${STA.state.waliPendingCount}</span>`
+                : ''));
       return `<button class="nav-item ${active}" data-route="${esc(item.id)}"${active ? ' aria-current="page"' : ''}><span class="nav-link">${itemIcon}<span class="nav-label">${esc(item.title)}</span></span>${badge}</button>`;
     }).join('');
 
@@ -283,8 +298,11 @@ window.STA = window.STA || {};
     }
   }
 
-  function showApp(user) {
+  async function showApp(user) {
     STA.state.user = user;
+    STA.state.isWaliKelas = false;
+    STA.state.waliKelasLabel = '';
+    STA.state.waliPendingCount = 0;
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-shell').classList.remove('hidden');
 
@@ -309,7 +327,25 @@ window.STA = window.STA || {};
       STA.navigate('superadmin-sekolah');
     } else if (isSelfPortalUser(user)) {
       STA.loadSchoolHeader();
-      STA.navigate('face-self');
+      if (user.role === 'guru') {
+        try {
+          const wkRes = await apiFetch('/face/wali-kelas/roster');
+          const wk = wkRes.data || {};
+          if (wk.is_wali_kelas) {
+            const label = (wk.kelas || []).map((k) => k.nama_kelas).filter(Boolean).join(', ');
+            STA.state.isWaliKelas = true;
+            STA.state.waliKelasLabel = label;
+            STA.state.waliPendingCount = Number(wkRes.pending ?? 0);
+            document.getElementById('sidebar-user-role').textContent = label ? `Wali Kelas • ${label}` : 'Wali Kelas';
+            STA.updateSidebarBadges();
+          }
+        } catch {
+          // Abaikan jika gagal memuat status wali kelas
+        }
+        STA.navigate(STA.state.isWaliKelas && STA.state.waliPendingCount > 0 ? 'face-wali-approval' : 'face-self');
+      } else {
+        STA.navigate('face-self');
+      }
     } else if (isYayasanUser(user)) {
       STA.loadSchoolHeader();
       STA.navigate('yayasan-dashboard');

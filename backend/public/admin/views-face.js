@@ -1563,10 +1563,10 @@ window.STA = window.STA || {};
       let statusValueClass = '';
       if (isPending) {
         statusCardValue = 'Menunggu Persetujuan';
-        statusCardHint = 'Menunggu persetujuan Admin Sekolah sebelum bisa absen';
+        statusCardHint = 'Menunggu persetujuan Wali Kelas atau Admin Sekolah';
         statusValueClass = ' text-warning';
       } else if (isRejected) {
-        statusCardValue = 'Ditolak Admin';
+        statusCardValue = 'Ditolak';
         statusCardHint = 'Rekam ulang foto wajah yang jelas';
         statusValueClass = ' text-danger';
       } else if (isApproved) {
@@ -1577,15 +1577,26 @@ window.STA = window.STA || {};
 
       const enrolledToneClass = isPending ? ' is-pending' : (isRejected ? ' is-rejected' : '');
       const enrolledTitle = isPending
-        ? 'Foto Wajah Menunggu Persetujuan Admin'
-        : (isRejected ? 'Foto Wajah Ditolak oleh Admin Sekolah' : 'Foto Wajah Disetujui & Aktif');
+        ? 'Foto Wajah Menunggu Persetujuan'
+        : (isRejected ? 'Foto Wajah Ditolak' : 'Foto Wajah Disetujui & Aktif');
       const enrolledDesc = isPending
-        ? 'Foto wajah pembanding Anda telah dikirim. Anda baru dapat melakukan absensi di <strong>Mesin Absen Wajah Sekolah</strong> setelah disetujui oleh <strong>Admin Sekolah</strong>.'
+        ? 'Foto wajah pembanding Anda telah dikirim. Anda baru dapat melakukan absensi di <strong>Mesin Absen Wajah Sekolah</strong> setelah disetujui oleh <strong>Wali Kelas</strong> atau <strong>Admin Sekolah</strong>.'
         : (isRejected
-            ? `Pengajuan foto wajah Anda ditolak.${rejectNote ? ` Catatan Admin: <strong>${esc(rejectNote)}</strong>` : ''} Silakan rekam atau unggah ulang foto wajah yang jelas.`
+            ? `Pengajuan foto wajah Anda ditolak.${rejectNote ? ` Catatan: <strong>${esc(rejectNote)}</strong>` : ''} Silakan rekam atau unggah ulang foto wajah yang jelas.`
             : 'Data wajah pembanding Anda telah disetujui dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong>.');
 
+      const showWaliBanner = STA.state.user?.role === 'guru' && STA.state.isWaliKelas && STA.state.waliPendingCount > 0;
+
       root.innerHTML = `
+        ${showWaliBanner ? `
+          <div class="alert alert-warning face-pending-banner">
+            <div>
+              <strong>Notifikasi Wali Kelas (${esc(STA.state.waliKelasLabel || 'Kelas Perwalian')}): ${STA.state.waliPendingCount} siswa menunggu persetujuan foto wajah.</strong>
+              <div class="hint">Tinjau foto sampel siswa kelas perwalian Anda lalu klik Setujui agar siswa dapat absen.</div>
+            </div>
+            <button type="button" id="self-go-wali-approval" class="btn btn-primary btn-sm">Tinjau &amp; Setujui Foto</button>
+          </div>
+        ` : ''}
         <div class="stats-grid">
           <div class="stat-card">
             <div class="kpi-head"><div class="stat-label">Peserta</div>${icon('user', 20)}</div>
@@ -1705,12 +1716,16 @@ window.STA = window.STA || {};
               <li>Portal ini digunakan untuk mendaftarkan, melihat, atau memperbarui <strong>Foto Wajah Pembanding</strong> Anda.</li>
               <li>Pastikan wajah terlihat jelas tanpa masker atau kacamata gelap dan pencahayaan cukup saat mengambil <strong>1–3 sampel foto</strong> lalu klik <strong>Simpan Foto Pembanding</strong>.</li>
               <li>${STA.state.user?.role === 'siswa'
-                ? 'Khusus siswa, foto wajah pembanding <strong>harus disetujui oleh Admin Sekolah</strong> terlebih dahulu sebelum Anda dapat absen di <strong>Mesin Absen Wajah Sekolah</strong>.'
+                ? 'Khusus siswa, foto wajah pembanding <strong>harus disetujui oleh Wali Kelas atau Admin Sekolah</strong> terlebih dahulu sebelum Anda dapat absen di <strong>Mesin Absen Wajah Sekolah</strong>.'
                 : 'Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah Sekolah</strong>.'}</li>
             </ol>
           </div>
         </div>
       `;
+
+      root.querySelector('#self-go-wali-approval')?.addEventListener('click', () => {
+        STA.navigate('face-wali-approval');
+      });
 
       const bindPhotoModal = (btnId) => {
         root.querySelector(btnId)?.addEventListener('click', () => {
@@ -1976,9 +1991,237 @@ window.STA = window.STA || {};
     `;
   }
 
+  // ====================================================================
+  // WALI KELAS: PERSETUJUAN FOTO WAJAH SISWA KELAS PERWALIAN
+  // ====================================================================
+  async function renderWaliKelasFaceApproval(root) {
+    let statusFilter = '';
+    let searchQ = '';
+
+    async function load() {
+      const res = await apiFetch('/face/wali-kelas/roster');
+      const d = res.data || {};
+      const kelasList = d.kelas || [];
+      const siswaList = d.siswa || [];
+      const kelasNames = kelasList.map((k) => k.nama_kelas).join(', ') || '-';
+      const pendingCount = Number(res.pending ?? siswaList.filter((x) => x.approval_status === 'pending').length);
+      const approvedCount = Number(res.enrolled ?? siswaList.filter((x) => x.approval_status === 'approved').length);
+
+      STA.state.isWaliKelas = Boolean(d.is_wali_kelas);
+      STA.state.waliKelasLabel = kelasNames;
+      STA.state.waliPendingCount = pendingCount;
+      STA.updateSidebarBadges();
+
+      if (!d.is_wali_kelas) {
+        root.innerHTML = '<div class="card"><div class="empty-state">Akun guru Anda belum ditugaskan sebagai Wali Kelas.</div></div>';
+        return;
+      }
+
+      root.innerHTML = `
+        <div class="stats-grid">
+          <div class="stat-card accent">
+            <div class="kpi-head"><div class="stat-label">Kelas Perwalian</div>${icon('layers', 20)}</div>
+            <div class="stat-value-md">${esc(kelasNames)}</div>
+            <div class="hint">Hanya menampilkan siswa di kelas perwalian Anda</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Total Siswa</div>${icon('graduation', 20)}</div>
+            <div class="stat-value">${esc(siswaList.length)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Menunggu Persetujuan</div>${icon('clock', 20)}</div>
+            <div class="stat-value${pendingCount > 0 ? ' text-warning' : ''}">${esc(pendingCount)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="kpi-head"><div class="stat-label">Foto Disetujui / Aktif</div>${icon('check', 20)}</div>
+            <div class="stat-value text-success">${esc(approvedCount)}</div>
+          </div>
+        </div>
+
+        ${pendingCount > 0 ? `
+          <div class="alert alert-warning face-pending-banner">
+            <div>
+              <strong>${pendingCount} siswa kelas ${esc(kelasNames)} menunggu persetujuan foto wajah.</strong>
+              <div class="hint">Klik foto untuk memperbesar, lalu klik Setujui agar siswa bisa absen di Mesin Wajah.</div>
+            </div>
+            <button type="button" id="wk-filter-pending" class="btn btn-primary btn-sm">Tampilkan Menunggu Persetujuan</button>
+          </div>
+        ` : ''}
+
+        <div class="card">
+          <div class="toolbar">
+            <div>
+              <h3 class="card-title">Daftar Foto Wajah Siswa (${approvedCount} / ${siswaList.length} disetujui)</h3>
+              <div class="hint">Persetujuan bersifat Hybrid: dapat dilakukan oleh Wali Kelas maupun Admin Sekolah.</div>
+            </div>
+            <div class="toolbar-filters">
+              <select id="wk-status">
+                <option value="">Semua Status</option>
+                <option value="pending">Menunggu Persetujuan</option>
+                <option value="approved">Disetujui / Aktif</option>
+                <option value="rejected">Ditolak</option>
+                <option value="no">Belum Mengirim Foto</option>
+              </select>
+              <input id="wk-search" type="text" class="input-search" placeholder="Cari nama atau NIS siswa..." />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nama Siswa</th><th>Kelas</th><th>Foto &amp; Status Wajah</th><th>Absensi Hari Ini</th><th>Aksi</th></tr></thead>
+              <tbody id="wk-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      async function reviewStudent(siswa, action, note = '') {
+        const resp = await apiFetch(`/face/wali-kelas/siswa/${siswa.person_id}/review`, {
+          method: 'POST',
+          body: { action, note },
+        });
+        toast(resp.message || (action === 'approve' ? 'Foto wajah disetujui' : 'Foto wajah ditolak'), action === 'approve' ? 'success' : 'info');
+        await load();
+      }
+
+      function openRejectDialog(siswa) {
+        const wrap = document.createElement('form');
+        wrap.className = 'form-stack';
+        wrap.innerHTML = `
+          <div class="hint">Tolak foto wajah milik <strong>${esc(siswa.nama)}</strong> (${esc(siswa.sublabel)})? Siswa akan diminta mengunggah/merekam ulang foto wajahnya.</div>
+          <div class="form-group">
+            <label for="wk-reject-note">Alasan Penolakan (opsional)</label>
+            <input id="wk-reject-note" name="note" type="text" maxlength="200" placeholder="Contoh: Foto buram / bukan foto siswa bersangkutan" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="wk-rf-cancel">Batal</button>
+            <button type="submit" class="btn btn-danger">Tolak Foto</button>
+          </div>
+        `;
+        wrap.querySelector('#wk-rf-cancel').onclick = closeModal;
+        wrap.onsubmit = async (e) => {
+          e.preventDefault();
+          const note = wrap.querySelector('#wk-reject-note').value.trim();
+          try {
+            await reviewStudent(siswa, 'reject', note);
+            closeModal();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        };
+        openModal(`Tolak Foto Wajah — ${siswa.nama}`, wrap);
+      }
+
+      function draw() {
+        const q = searchQ.trim().toLowerCase();
+        const filtered = siswaList.filter((r) => {
+          if (statusFilter === 'pending' && r.approval_status !== 'pending') return false;
+          if (statusFilter === 'approved' && r.approval_status !== 'approved') return false;
+          if (statusFilter === 'rejected' && r.approval_status !== 'rejected') return false;
+          if (statusFilter === 'no' && r.has_face) return false;
+          if (!q) return true;
+          return [r.nama, r.kode, r.sublabel].some((v) => String(v || '').toLowerCase().includes(q));
+        });
+
+        const tbody = root.querySelector('#wk-tbody');
+        tbody.innerHTML = filtered.length ? filtered.map((r) => `
+          <tr>
+            <td><strong>${esc(r.nama)}</strong><div class="hint text-mono">${esc(r.kode || '-')}</div></td>
+            <td><span class="badge badge-blue">${esc(r.sublabel || '-')}</span></td>
+            <td>
+              <div class="face-status-cell">
+                ${r.preview_data ? `
+                  <button type="button" class="face-sample-thumb-btn" data-wk-preview="${esc(r.person_id)}" title="Lihat foto sampel wajah">
+                    <img class="face-sample-thumb" src="${esc(r.preview_data)}" alt="Foto ${esc(r.nama)}" />
+                  </button>
+                ` : ''}
+                <div>
+                  ${faceStatusBadgeHtml(r.approval_status, r.sample_count)}
+                  ${r.approval_status === 'rejected' && r.reject_note ? `<div class="hint mt-xs">${esc(r.reject_note)}</div>` : ''}
+                </div>
+              </div>
+            </td>
+            <td>${r.jam_masuk ? `<span class="text-mono">${esc(formatTime(r.jam_masuk))}${r.jam_pulang ? ` – ${esc(formatTime(r.jam_pulang))}` : ''}</span>` : '<span class="hint">Belum absen</span>'}</td>
+            <td>
+              <div class="row-actions">
+                ${r.approval_status === 'pending' ? `
+                  <button type="button" class="btn btn-primary btn-sm" data-wk-approve="${esc(r.person_id)}">Setujui</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" data-wk-reject="${esc(r.person_id)}">Tolak</button>
+                ` : (r.approval_status === 'approved' ? `
+                  <button type="button" class="btn btn-outline btn-sm" data-wk-reject="${esc(r.person_id)}">Tolak / Minta Ulang</button>
+                ` : (r.approval_status === 'rejected' ? `
+                  <button type="button" class="btn btn-soft btn-sm" data-wk-approve="${esc(r.person_id)}">Setujui</button>
+                ` : '<span class="hint">Belum ada foto</span>'))}
+              </div>
+            </td>
+          </tr>
+        `).join('') : '<tr><td colspan="5" class="empty-state">Tidak ada siswa yang cocok dengan filter.</td></tr>';
+
+        tbody.querySelectorAll('[data-wk-preview]').forEach((b) => {
+          b.onclick = () => {
+            const siswa = siswaList.find((x) => x.person_id === b.dataset.wkPreview);
+            if (!siswa) return;
+            openFacePhotoModal({
+              nama: siswa.nama,
+              sublabel: `Siswa - ${siswa.sublabel}`,
+              kode: siswa.kode,
+              previewData: siswa.preview_data,
+              approvalStatus: siswa.approval_status,
+              sampleCount: siswa.sample_count,
+              rejectNote: siswa.reject_note,
+              canReview: true,
+              onReview: (action, note) => reviewStudent(siswa, action, note),
+            });
+          };
+        });
+
+        tbody.querySelectorAll('[data-wk-approve]').forEach((b) => {
+          b.onclick = async () => {
+            const siswa = siswaList.find((x) => x.person_id === b.dataset.wkApprove);
+            if (!siswa) return;
+            b.disabled = true;
+            try {
+              await reviewStudent(siswa, 'approve', '');
+            } catch (err) {
+              toast(err.message, 'error');
+              b.disabled = false;
+            }
+          };
+        });
+
+        tbody.querySelectorAll('[data-wk-reject]').forEach((b) => {
+          b.onclick = () => {
+            const siswa = siswaList.find((x) => x.person_id === b.dataset.wkReject);
+            if (siswa) openRejectDialog(siswa);
+          };
+        });
+      }
+
+      const stSel = root.querySelector('#wk-status');
+      const srInp = root.querySelector('#wk-search');
+      if (stSel) {
+        stSel.value = statusFilter;
+        stSel.onchange = (e) => { statusFilter = e.target.value; draw(); };
+      }
+      if (srInp) {
+        srInp.value = searchQ;
+        srInp.oninput = (e) => { searchQ = e.target.value; draw(); };
+      }
+      root.querySelector('#wk-filter-pending')?.addEventListener('click', () => {
+        statusFilter = 'pending';
+        if (stSel) stSel.value = 'pending';
+        draw();
+      });
+
+      draw();
+    }
+
+    await load();
+  }
+
   STA.viewsFace = {
     renderFaceAbsensi,
     renderSelfFaceAbsensi,
     renderSelfAbsensiHistory,
+    renderWaliKelasFaceApproval,
   };
 })(window.STA);
