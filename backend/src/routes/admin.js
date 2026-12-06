@@ -11,6 +11,7 @@ const { authenticate, requireRole, forbidYayasan } = require('../middleware/auth
 const { generateJadwal, DEFAULT_CONFIG } = require('../utils/scheduler');
 const { requireScoped } = require('../utils/tenant');
 const { mountSelfAbsensiRoutes } = require('../utils/absensi');
+const { ensureFaceSchema } = require('../utils/face');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'), forbidYayasan);
@@ -1079,14 +1080,18 @@ router.post('/mapel/import', asyncHandler(async (req, res) => {
 // RINGKASAN DASHBOARD ADMIN
 // ====================================================================
 router.get('/dashboard', asyncHandler(async (req, res) => {
+  await ensureFaceSchema();
   const sekolahId = req.user.sekolah_id;
   const isKeuangan = req.user?.jabatan === 'keuangan';
-  const [siswa, guru, kelas, mapel, orangTua] = await Promise.all([
+  const [siswa, guru, kelas, mapel, orangTua, facePending] = await Promise.all([
     queryOne(`SELECT COUNT(*) AS c FROM siswa WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM guru  WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM kelas WHERE sekolah_id = ?`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM mapel WHERE sekolah_id = ?`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM orang_tua WHERE sekolah_id = ?`, [sekolahId]),
+    isKeuangan
+      ? Promise.resolve({ c: 0 })
+      : queryOne(`SELECT COUNT(*) AS c FROM face_profiles WHERE sekolah_id = ? AND approval_status = 'pending'`, [sekolahId]),
   ]);
 
   const data = {
@@ -1096,6 +1101,10 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     total_mapel: toNum(mapel?.c),
     total_orang_tua: toNum(orangTua?.c),
   };
+
+  if (!isKeuangan) {
+    data.face_pending = toNum(facePending?.c);
+  }
 
   if (isKeuangan) {
     const pendingBayar = await queryOne(

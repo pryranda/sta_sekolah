@@ -10,6 +10,7 @@ window.STA = window.STA || {};
     user: null,
     activeRoute: 'dashboard',
     pendingCount: 0,
+    facePendingCount: 0,
   };
 
   const ADMIN_NAV = [
@@ -22,7 +23,7 @@ window.STA = window.STA || {};
     { icon: 'book', id: 'mapel', title: 'Mapel & Pengajar', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
     { icon: 'heart', id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
     { section: 'Akademik & Operasional' },
-    { icon: 'scan', id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },
+    { icon: 'scan', id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', badgeKey: 'facePending', render: () => STA.viewsFace.renderFaceAbsensi },
     { icon: 'calendar', id: 'jadwal', title: 'Jadwal & Libur', subtitle: 'Generator jadwal otomatis & hari libur', render: () => STA.viewsOps.renderJadwal },
     { icon: 'megaphone', id: 'pengumuman', title: 'Pengumuman', subtitle: 'Publikasi pengumuman sekolah', render: () => STA.viewsOps.renderPengumuman },
     { section: 'Sistem' },
@@ -85,7 +86,9 @@ window.STA = window.STA || {};
       const active = item.id === STA.state.activeRoute ? 'active' : '';
       const badge = item.badgeKey === 'pending' && STA.state.pendingCount > 0
         ? `<span class="nav-pill" id="nav-pill-pending">${STA.state.pendingCount}</span>`
-        : '';
+        : (item.badgeKey === 'facePending' && STA.state.facePendingCount > 0
+            ? `<span class="nav-pill" id="nav-pill-face-pending">${STA.state.facePendingCount}</span>`
+            : '');
       return `<button class="nav-item ${active}" data-route="${esc(item.id)}"${active ? ' aria-current="page"' : ''}><span class="nav-link">${itemIcon}<span class="nav-label">${esc(item.title)}</span></span>${badge}</button>`;
     }).join('');
 

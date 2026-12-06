@@ -298,8 +298,10 @@ window.STA = window.STA || {};
     const s = sekolahRes.data;
     const isKeuangan = STA.state.user?.jabatan === 'keuangan';
     STA.state.pendingCount = isKeuangan ? Number(d.pembayaran_pending || 0) : 0;
+    STA.state.facePendingCount = !isKeuangan ? Number(d.face_pending || 0) : 0;
     STA.updateSidebarBadges();
 
+    const facePendingCount = Number(d.face_pending || 0);
     const completedSteps = SETUP_GUIDE_STEPS.filter((st) => st.isDone(d, s)).length;
     const isNewSchoolSetup = completedSteps < SETUP_GUIDE_STEPS.length;
 
@@ -353,6 +355,16 @@ window.STA = window.STA || {};
           </div>
         `}
       </div>
+
+      ${!isKeuangan && facePendingCount > 0 ? `
+        <div class="alert alert-warning face-pending-banner">
+          <div>
+            <strong>Notifikasi Persetujuan Foto Wajah: ${facePendingCount} siswa menunggu persetujuan.</strong>
+            <div class="hint">Tinjau foto sampel pembanding siswa lalu klik Setujui agar siswa dapat absen di Mesin Wajah.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" data-go="face-pending">Tinjau &amp; Setujui Foto</button>
+        </div>
+      ` : ''}
 
       ${!isKeuangan ? `
         <div class="card setup-guide-card">
@@ -433,6 +445,12 @@ window.STA = window.STA || {};
         'siswa-import': ['siswa', 'btn-siswa-import'],
         'ortu-import': ['ortu', 'btn-ortu-import'],
       };
+      if (target === 'face-pending') {
+        STA.faceInitialTab = 'enroll';
+        STA.faceInitialFilter = 'pending';
+        STA.navigate('face-absensi');
+        return;
+      }
       if (importShortcuts[target]) {
         const [routeId, btnId] = importShortcuts[target];
         STA.navigate(routeId).then(() => {

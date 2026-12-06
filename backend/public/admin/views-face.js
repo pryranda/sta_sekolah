@@ -349,9 +349,11 @@ window.STA = window.STA || {};
     `;
 
     function updatePendingTabBadge(count) {
+      const n = Number(count || 0);
+      STA.state.facePendingCount = n;
+      STA.updateSidebarBadges();
       const el = root.querySelector('#face-pending-tab-badge');
       if (!el) return;
-      const n = Number(count || 0);
       if (n > 0) {
         el.textContent = `${n} menunggu`;
         el.classList.remove('hidden');
@@ -1075,7 +1077,8 @@ window.STA = window.STA || {};
     // ==================================================================
     async function renderEnrollTab(box) {
       let typeFilter = '';
-      let faceFilter = '';
+      let faceFilter = STA.faceInitialFilter || '';
+      STA.faceInitialFilter = '';
       let searchQ = '';
 
       const res = await apiFetch('/face/admin/roster');
@@ -1442,7 +1445,9 @@ window.STA = window.STA || {};
       }
 
       box.querySelector('#en-type').onchange = (e) => { typeFilter = e.target.value; drawRows(); };
-      box.querySelector('#en-status').onchange = (e) => { faceFilter = e.target.value; drawRows(); };
+      const statusSel = box.querySelector('#en-status');
+      if (statusSel && faceFilter) statusSel.value = faceFilter;
+      statusSel.onchange = (e) => { faceFilter = e.target.value; drawRows(); };
       box.querySelector('#en-search').oninput = (e) => { searchQ = e.target.value; drawRows(); };
       drawRows();
     }
@@ -1498,7 +1503,9 @@ window.STA = window.STA || {};
       await load();
     }
 
-    setTab(activeTab);
+    const initialTab = STA.faceInitialTab || activeTab;
+    STA.faceInitialTab = '';
+    setTab(initialTab);
   }
 
   // ====================================================================
