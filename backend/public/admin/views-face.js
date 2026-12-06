@@ -111,7 +111,7 @@ window.STA = window.STA || {};
     // ==================================================================
     async function renderKioskTab(box) {
       const KEY_DEVICE = 'sta_admin_kiosk_device';
-      const FLASH_DURATION_MS = 2800;
+      const FLASH_DURATION_MS = 3500;
       const SYNC_INTERVAL_MS = 5 * 60 * 1000;
       const GUIDE_IDLE_HINT = 'Posisikan wajah di dalam bingkai';
 
@@ -121,11 +121,14 @@ window.STA = window.STA || {};
       let flashTimer = null;
       let clockInterval = null;
       let syncInterval = null;
+      let onFullscreenChange = null;
       let pausedForFlash = false;
       let busySubmit = false;
+      let hasLastNotif = false;
       let matcher = null;
       let enrolledMap = new Map();
       let enrolledCount = 0;
+      let todayStatusMap = new Map();
       const recentScanAt = new Map();
       const initialDevice = (localStorage.getItem(KEY_DEVICE) || 'Mesin 1').trim().slice(0, 40) || 'Mesin 1';
 
@@ -137,6 +140,10 @@ window.STA = window.STA || {};
         pausedForFlash = false;
         const overlay = box.querySelector('#kiosk-flash-overlay');
         if (overlay) overlay.classList.add('hidden');
+        const lastNotif = box.querySelector('#kiosk-last-notif');
+        if (lastNotif && hasLastNotif) {
+          lastNotif.classList.remove('hidden');
+        }
         const guide = box.querySelector('#kiosk-face-guide');
         if (guide && running) {
           setFaceGuideState(guide, '', GUIDE_IDLE_HINT);
@@ -146,6 +153,7 @@ window.STA = window.STA || {};
 
       function stopCameraStream() {
         running = false;
+        hasLastNotif = false;
         if (timerId) {
           clearTimeout(timerId);
           timerId = null;
@@ -154,8 +162,10 @@ window.STA = window.STA || {};
         const vid = box.querySelector('#kiosk-video');
         const cvs = box.querySelector('#kiosk-overlay');
         const guide = box.querySelector('#kiosk-face-guide');
+        const lastNotif = box.querySelector('#kiosk-last-notif');
         STA.face.stopCamera(vid);
         STA.face.clearCanvas(cvs);
+        if (lastNotif) lastNotif.classList.add('hidden');
         if (guide) {
           guide.classList.add('hidden');
           setFaceGuideState(guide, '', GUIDE_IDLE_HINT);
@@ -172,6 +182,10 @@ window.STA = window.STA || {};
         if (syncInterval) {
           clearInterval(syncInterval);
           syncInterval = null;
+        }
+        if (onFullscreenChange) {
+          document.removeEventListener('fullscreenchange', onFullscreenChange);
+          onFullscreenChange = null;
         }
       };
 
@@ -228,7 +242,10 @@ window.STA = window.STA || {};
 
             <div class="kiosk-stage-top">
               <div id="kiosk-status-pill" class="kiosk-status-pill is-loading">Memuat model AI...</div>
-              <div id="kiosk-live-clock" class="kiosk-live-clock" aria-live="off">--:--:--</div>
+              <div class="kiosk-stage-meta">
+                <div id="kiosk-stage-summary" class="kiosk-stage-summary" aria-live="polite">Hadir: 0 Siswa · 0 Guru</div>
+                <div id="kiosk-live-clock" class="kiosk-live-clock" aria-live="off">--:--:--</div>
+              </div>
             </div>
 
             <div class="face-video-wrap" id="kiosk-video-wrap">
@@ -239,6 +256,7 @@ window.STA = window.STA || {};
                 ${icon('camera', 40)}
                 <div>Klik <strong>Mulai Kamera</strong> untuk menjalankan scanner wajah kontinu, atau gunakan <strong>Scan dari Foto</strong>.</div>
               </div>
+              <div id="kiosk-last-notif" class="kiosk-last-notif hidden" role="status" aria-live="polite"></div>
               <div id="kiosk-flash-overlay" class="kiosk-flash-overlay hidden" role="status" aria-live="polite">
                 <div id="kiosk-flash-icon" class="kiosk-flash-icon"></div>
                 <div class="kiosk-flash-body">
@@ -271,12 +289,14 @@ window.STA = window.STA || {};
         </div>
       `;
 
+      const stageCardEl = box.querySelector('#kiosk-stage-card');
       const vid = box.querySelector('#kiosk-video');
       const cvs = box.querySelector('#kiosk-overlay');
       const guideEl = box.querySelector('#kiosk-face-guide');
       const placeholder = box.querySelector('#kiosk-placeholder');
       const lastSyncEl = box.querySelector('#kiosk-last-sync');
       const statusPillEl = box.querySelector('#kiosk-status-pill');
+      const stageSummaryEl = box.querySelector('#kiosk-stage-summary');
       const clockEl = box.querySelector('#kiosk-live-clock');
       const bannerEl = box.querySelector('#kiosk-result-banner');
       const thSlider = box.querySelector('#kiosk-threshold');
@@ -284,6 +304,8 @@ window.STA = window.STA || {};
       const targetSel = box.querySelector('#kiosk-target');
       const deviceInput = box.querySelector('#kiosk-device-name');
       const syncBtn = box.querySelector('#kiosk-sync-btn');
+      const fullscreenBtn = box.querySelector('#kiosk-fullscreen');
+      const lastNotifEl = box.querySelector('#kiosk-last-notif');
       const flashOverlayEl = box.querySelector('#kiosk-flash-overlay');
       const flashIconEl = box.querySelector('#kiosk-flash-icon');
       const flashActionEl = box.querySelector('#kiosk-flash-action');
@@ -361,6 +383,29 @@ window.STA = window.STA || {};
         }
         flashMetaEl.innerHTML = metaParts.join('');
 
+        let notifDetail = actionLabel;
+        if (tone === 'error') {
+          notifDetail = message || actionLabel;
+        } else if (row && row.jam_masuk && row.jam_pulang) {
+          notifDetail = `Sudah berhasil Absen Pulang ${formatTime(row.jam_pulang)}`;
+        } else if (row && row.jam_masuk) {
+          notifDetail = `Sudah berhasil Absen Masuk ${formatTime(row.jam_masuk)}`;
+        } else if (message) {
+          notifDetail = message;
+        }
+
+        if (lastNotifEl) {
+          lastNotifEl.className = `kiosk-last-notif is-${tone} hidden`;
+          lastNotifEl.innerHTML = `
+            <span class="kiosk-last-notif-icon" aria-hidden="true">${icon(iconName, 16)}</span>
+            <span class="kiosk-last-notif-body">
+              <strong class="kiosk-last-notif-name">${esc(name || '-')}</strong>
+              <span class="kiosk-last-notif-status">${esc(notifDetail)}</span>
+            </span>
+          `;
+          hasLastNotif = true;
+        }
+
         flashTimer = setTimeout(() => {
           hideFlashOverlay();
         }, FLASH_DURATION_MS);
@@ -406,9 +451,25 @@ window.STA = window.STA || {};
           if (disposed) return;
           const d = res.data || {};
           const r = d.ringkasan || {};
+          const siswaHadir = r.siswa_hadir ?? 0;
+          const guruHadir = r.guru_hadir ?? 0;
           box.querySelector('#kiosk-today-summary').textContent =
-            `Siswa hadir: ${r.siswa_hadir ?? 0} • Guru hadir: ${r.guru_hadir ?? 0} • Total: ${r.total ?? 0}`;
+            `Siswa hadir: ${siswaHadir} • Guru hadir: ${guruHadir} • Total: ${r.total ?? 0}`;
+          if (stageSummaryEl) {
+            stageSummaryEl.textContent = `Hadir: ${siswaHadir} Siswa · ${guruHadir} Guru`;
+          }
           const logs = d.logs || [];
+          todayStatusMap = new Map();
+          for (const item of logs) {
+            if (item.person_type && item.person_id != null) {
+              todayStatusMap.set(`${item.person_type}:${item.person_id}`, {
+                jam_masuk: item.jam_masuk || null,
+                jam_pulang: item.jam_pulang || null,
+                is_terlambat: Boolean(item.is_terlambat),
+                status: item.status || null,
+              });
+            }
+          }
           const feed = box.querySelector('#kiosk-today-feed');
           feed.innerHTML = logs.length ? logs.slice(0, 20).map((item) => `
             <div class="face-feed-item">
@@ -453,12 +514,20 @@ window.STA = window.STA || {};
           if (disposed) return;
           const data = res.data || {};
           const resolvedPerson = data.person || person;
+          if (data.row) {
+            todayStatusMap.set(key, {
+              jam_masuk: data.row.jam_masuk || null,
+              jam_pulang: data.row.jam_pulang || null,
+              is_terlambat: Boolean(data.row.is_terlambat),
+              status: data.row.status || null,
+            });
+          }
           if (box.querySelector('#kiosk-sound').checked) STA.face.playChime(true);
 
           let actionLabel = 'Absensi Tercatat';
-          if (data.action === 'checkin') actionLabel = 'Check-In Tercatat';
-          else if (data.action === 'checkout') actionLabel = 'Check-Out Tercatat';
-          else if (data.action === 'already_checked_in') actionLabel = 'Sudah Check-In';
+          if (data.action === 'checkin') actionLabel = 'Berhasil Absen Masuk';
+          else if (data.action === 'checkout') actionLabel = 'Berhasil Absen Pulang';
+          else if (data.action === 'already_checked_in') actionLabel = 'Sudah berhasil Absen Masuk';
           else if (data.action === 'already_completed') actionLabel = 'Absensi Hari Ini Lengkap';
 
           showFlashOverlay({
@@ -508,12 +577,31 @@ window.STA = window.STA || {};
               } else {
                 const person = enrolledMap.get(match.label);
                 const conf = STA.face.distanceToConfidence(match.distance);
-                setFaceGuideState(guideEl, 'matched', 'Wajah dikenali — memproses...');
+                const rec = todayStatusMap.get(match.label);
+                const inCooldown = (Date.now() - (recentScanAt.get(match.label) || 0)) < 12000;
+                const displayName = person ? person.nama : match.label;
+                let boxLabel = `${displayName} (${conf}%)`;
+                let guideHint = inCooldown
+                  ? `${displayName} — tunggu sebentar sebelum pindai ulang`
+                  : 'Wajah dikenali — mencatat absensi...';
+                let boxColor = '#16A34A';
+
+                if (rec && rec.jam_masuk && rec.jam_pulang) {
+                  boxLabel = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                  guideHint = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                  boxColor = '#16A34A';
+                } else if (rec && rec.jam_masuk) {
+                  boxLabel = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                  guideHint = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                  boxColor = '#16A34A';
+                }
+
+                setFaceGuideState(guideEl, 'matched', guideHint);
                 STA.face.drawDetectionBox(cvs, vid, detected, {
-                  label: `${person ? person.nama : match.label} (${conf}%)`,
-                  color: '#16A34A',
+                  label: boxLabel,
+                  color: boxColor,
                 });
-                if (person) {
+                if (person && !inCooldown) {
                   await submitMatch(person, detected.descriptor, conf);
                 }
               }
@@ -610,10 +698,18 @@ window.STA = window.STA || {};
         }
       };
 
-      box.querySelector('#kiosk-fullscreen').onclick = () => {
-        const card = box.querySelector('#kiosk-stage-card');
+      onFullscreenChange = () => {
+        if (disposed) return;
+        const isFs = document.fullscreenElement === stageCardEl;
+        const label = isFs ? 'Keluar Layar Penuh' : 'Layar Penuh';
+        fullscreenBtn.innerHTML = `${icon('fullscreen', 15)} ${label}`;
+        fullscreenBtn.title = label;
+      };
+      document.addEventListener('fullscreenchange', onFullscreenChange);
+
+      fullscreenBtn.onclick = () => {
         if (!document.fullscreenElement) {
-          card.requestFullscreen?.().catch(() => {});
+          stageCardEl.requestFullscreen?.().catch(() => {});
         } else {
           document.exitFullscreen?.().catch(() => {});
         }

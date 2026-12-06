@@ -1803,6 +1803,28 @@ input.input-readonly {
   color: var(--text-muted);
 }
 
+.kiosk-stage-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.kiosk-stage-summary {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--surface));
+  background: var(--primary-soft);
+  color: var(--primary-deep);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .kiosk-live-clock {
   display: inline-flex;
   align-items: center;
@@ -1819,12 +1841,103 @@ input.input-readonly {
   font-variant-numeric: tabular-nums;
 }
 
+.kiosk-last-notif {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  max-width: min(340px, calc(100% - 24px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  box-shadow: var(--shadow-md);
+  color: var(--text);
+  pointer-events: none;
+  animation: kioskNotifIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.kiosk-last-notif.is-success {
+  border-left-color: var(--success);
+}
+.kiosk-last-notif.is-info {
+  border-left-color: var(--info);
+}
+.kiosk-last-notif.is-error {
+  border-left-color: var(--danger);
+}
+.kiosk-last-notif-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-inverse);
+  background: var(--success);
+}
+.kiosk-last-notif.is-info .kiosk-last-notif-icon {
+  background: var(--info);
+}
+.kiosk-last-notif.is-error .kiosk-last-notif-icon {
+  background: var(--danger);
+}
+.kiosk-last-notif-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.kiosk-last-notif-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kiosk-last-notif-status {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kiosk-last-notif.is-success .kiosk-last-notif-status {
+  color: var(--success-text);
+}
+.kiosk-last-notif.is-info .kiosk-last-notif-status {
+  color: var(--info-text);
+}
+.kiosk-last-notif.is-error .kiosk-last-notif-status {
+  color: var(--danger-text);
+}
+
+@keyframes kioskNotifIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .kiosk-flash-overlay {
   position: absolute;
   left: 16px;
   right: 16px;
   bottom: 16px;
-  z-index: 4;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1927,27 +2040,61 @@ input.input-readonly {
 #kiosk-stage-card:fullscreen {
   display: flex;
   flex-direction: column;
+  height: 100vh;
   padding: 20px 24px;
   background: var(--bg);
   border: none;
   border-radius: 0;
-  overflow-y: auto;
+  overflow: hidden;
+}
+#kiosk-stage-card:fullscreen .face-controls-bar,
+#kiosk-stage-card:fullscreen #kiosk-result-banner {
+  display: none;
 }
 #kiosk-stage-card:fullscreen .face-video-wrap {
   flex: 1;
   min-height: 0;
   aspect-ratio: auto;
 }
+#kiosk-stage-card:fullscreen .kiosk-stage-summary {
+  font-size: 14px;
+  padding: 6px 14px;
+}
 #kiosk-stage-card:fullscreen .kiosk-live-clock {
   font-size: 18px;
   padding: 6px 14px;
+}
+#kiosk-stage-card:fullscreen .kiosk-last-notif {
+  top: 18px;
+  right: 18px;
+  max-width: 420px;
+  padding: 10px 14px;
+}
+#kiosk-stage-card:fullscreen .kiosk-last-notif-name {
+  font-size: 15px;
+}
+#kiosk-stage-card:fullscreen .kiosk-last-notif-status {
+  font-size: 13px;
 }
 #kiosk-stage-card:fullscreen .kiosk-flash-overlay {
   left: 24px;
   right: 24px;
   bottom: 24px;
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
+  padding: 20px 24px;
+  gap: 18px;
+  box-shadow: var(--shadow-lg);
+}
+#kiosk-stage-card:fullscreen .kiosk-flash-icon {
+  width: 60px;
+  height: 60px;
+}
+#kiosk-stage-card:fullscreen .kiosk-flash-name {
+  font-size: 24px;
+}
+#kiosk-stage-card:fullscreen .kiosk-flash-sub {
+  font-size: 15px;
 }
 #kiosk-stage-card:fullscreen .face-guide-pill {
   bottom: 18px;
@@ -2022,6 +2169,11 @@ input.input-readonly {
 }
 
 @media (max-width: 640px) {
+  .kiosk-last-notif {
+    top: 8px;
+    right: 8px;
+    padding: 6px 10px;
+  }
   .kiosk-flash-overlay {
     left: 10px;
     right: 10px;
