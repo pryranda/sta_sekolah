@@ -755,7 +755,47 @@ router.get('/orang-tua', asyncHandler(async (req, res) => {
       WHERE ot.sekolah_id = ? ORDER BY COALESCE(ot.nama_ibu, ot.nama_ayah, ot.nama_wali)`,
     [req.user.sekolah_id]
   );
-  return ok(res, rows, 'Data orang tua berhasil dimuat');
+  const anakRows = rows.length
+    ? await query(
+        `SELECT so.orang_tua_id, s.id, s.nama, s.nis, s.status, k.nama_kelas
+           FROM siswa_orang_tua so
+           JOIN siswa s ON s.id = so.siswa_id
+           LEFT JOIN kelas k ON k.id = s.kelas_id
+          WHERE s.sekolah_id = ?
+          ORDER BY s.nama`,
+        [req.user.sekolah_id]
+      )
+    : [];
+  const anakByOrtu = new Map();
+  for (const a of anakRows) {
+    if (!anakByOrtu.has(a.orang_tua_id)) anakByOrtu.set(a.orang_tua_id, []);
+    anakByOrtu.get(a.orang_tua_id).push({
+      id: a.id,
+      nama: a.nama,
+      nis: a.nis,
+      nama_kelas: a.nama_kelas,
+      status: a.status,
+    });
+  }
+  const data = rows.map((row) => {
+    const anak = anakByOrtu.get(row.id) || [];
+    return { ...row, anak, jumlah_anak: anak.length };
+  });
+  return ok(res, data, 'Data orang tua berhasil dimuat');
+}));
+
+router.get('/orang-tua/:id/anak', asyncHandler(async (req, res) => {
+  if (!(await requireScoped(req, res, 'orang_tua', req.params.id, 'Orang tua'))) return;
+  const rows = await query(
+    `SELECT s.id, s.nama, s.nis, s.status, k.nama_kelas
+       FROM siswa_orang_tua so
+       JOIN siswa s ON s.id = so.siswa_id
+       LEFT JOIN kelas k ON k.id = s.kelas_id
+      WHERE so.orang_tua_id = ? AND s.sekolah_id = ?
+      ORDER BY s.nama`,
+    [req.params.id, req.user.sekolah_id]
+  );
+  return ok(res, rows, 'Daftar anak berhasil dimuat');
 }));
 
 router.post('/orang-tua', asyncHandler(async (req, res) => {

@@ -1161,6 +1161,20 @@ tbody tr:hover {
 .badge-yellow { background: var(--warning-soft); color: var(--warning-text); }
 .badge-blue { background: var(--info-soft); color: var(--info-text); }
 .badge-gray { background: var(--muted); color: var(--text-muted); }
+.badge-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color var(--speed) ease, border-color var(--speed) ease;
+}
+.badge-blue.badge-btn:hover {
+  background: var(--primary-soft-hover);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.badge-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 
 .tabs {
   display: flex;

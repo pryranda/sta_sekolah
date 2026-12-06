@@ -1041,7 +1041,7 @@ window.STA = window.STA || {};
       <div class="card">
         <div class="toolbar">
           <div class="toolbar-filters">
-            <input id="ortu-search" type="text" class="input-search" placeholder="Cari nama orang tua / username..." />
+            <input id="ortu-search" type="text" class="input-search" placeholder="Cari nama orang tua, username, nama/NIS anak..." />
           </div>
           <div class="toolbar-actions">
             <button id="btn-ortu-import" class="btn btn-soft">Upload CSV Orang Tua</button>
@@ -1066,12 +1066,20 @@ window.STA = window.STA || {};
     async function load() {
       rows = (await apiFetch('/admin/orang-tua')).data || [];
       draw();
+      return rows;
     }
 
     function draw() {
       const q = root.querySelector('#ortu-search').value.trim().toLowerCase();
       const filtered = q
-        ? rows.filter((o) => [o.nama_ibu, o.nama_ayah, o.nama_wali, o.username].some((v) => String(v || '').toLowerCase().includes(q)))
+        ? rows.filter((o) => {
+            const parentMatch = [o.nama_ibu, o.nama_ayah, o.nama_wali, o.username]
+              .some((v) => String(v || '').toLowerCase().includes(q));
+            if (parentMatch) return true;
+            return (o.anak || []).some((a) =>
+              [a.nama, a.nis].some((v) => String(v || '').toLowerCase().includes(q))
+            );
+          })
         : rows;
       const tbody = root.querySelector('#ortu-tbody');
       if (!filtered.length) {
@@ -1086,13 +1094,19 @@ window.STA = window.STA || {};
           </td>
           <td><code>${esc(o.username || '-')}</code></td>
           <td>${esc(o.hp_ibu || o.hp_ayah || '-')}</td>
-          <td><span class="badge badge-blue">${esc(o.jumlah_anak ?? 0)} anak</span></td>
+          <td><button type="button" class="badge badge-blue badge-btn" data-show-anak="${esc(o.id)}" title="Lihat daftar anak">${esc(o.jumlah_anak ?? 0)} anak</button></td>
           <td>
             <button class="btn btn-outline btn-sm" data-link="${esc(o.id)}">Tautkan Anak</button>
           </td>
         </tr>
       `).join('');
 
+      tbody.querySelectorAll('[data-show-anak]').forEach((b) => {
+        b.onclick = () => {
+          const ortu = rows.find((x) => x.id === b.dataset.showAnak);
+          if (ortu) openOrtuAnakModal(ortu, siswaList, load);
+        };
+      });
       tbody.querySelectorAll('[data-link]').forEach((b) => {
         b.onclick = () => openOrtuLinkModal(rows.find((x) => x.id === b.dataset.link), siswaList, load);
       });
@@ -1207,6 +1221,72 @@ window.STA = window.STA || {};
       }
     };
     openModal('Tambah Akun Orang Tua', wrap);
+  }
+
+  function openOrtuAnakModal(ortu, siswaList, onSaved) {
+    const namaOrtu = ortu.nama_ibu || ortu.nama_ayah || ortu.nama_wali || ortu.username || '-';
+    const anak = Array.isArray(ortu.anak) ? ortu.anak : [];
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      ${anak.length ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Nama Anak</th><th>NIS</th><th>Kelas</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+              ${anak.map((a) => `
+                <tr>
+                  <td><strong>${esc(a.nama || '-')}</strong></td>
+                  <td><code class="text-mono">${esc(a.nis || '-')}</code></td>
+                  <td>${esc(a.nama_kelas || '-')}</td>
+                  <td><button type="button" class="btn btn-danger-soft btn-sm" data-unlink="${esc(a.id)}">Lepas</button></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<div class="empty-state">Belum ada anak yang ditautkan ke akun orang tua ini.</div>'}
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="oa-close">Tutup</button>
+        <button type="button" class="btn btn-primary" id="oa-link">+ Tautkan Anak</button>
+      </div>
+    `;
+
+    wrap.querySelector('#oa-close').onclick = closeModal;
+    wrap.querySelector('#oa-link').onclick = () => openOrtuLinkModal(ortu, siswaList, onSaved);
+    wrap.querySelectorAll('[data-unlink]').forEach((btn) => {
+      btn.onclick = async () => {
+        const siswaId = btn.dataset.unlink;
+        const target = anak.find((a) => a.id === siswaId);
+        const confirmed = await confirmDialog(
+          'Lepas Tautan Anak',
+          `Lepas "${target?.nama || 'siswa ini'}" dari akun ${namaOrtu}?`,
+          'Ya, Lepas',
+          true
+        );
+        if (!confirmed) {
+          openOrtuAnakModal(ortu, siswaList, onSaved);
+          return;
+        }
+        try {
+          const res = await apiFetch(`/admin/orang-tua/${ortu.id}/anak/${siswaId}`, { method: 'DELETE' });
+          toast(res.message || 'Penautan berhasil dihapus', 'success');
+          const freshRows = await onSaved();
+          const updated = (freshRows || []).find((x) => x.id === ortu.id) || {
+            ...ortu,
+            anak: anak.filter((a) => a.id !== siswaId),
+            jumlah_anak: Math.max(0, anak.length - 1),
+          };
+          openOrtuAnakModal(updated, siswaList, onSaved);
+        } catch (err) {
+          toast(err.message, 'error');
+          openOrtuAnakModal(ortu, siswaList, onSaved);
+        }
+      };
+    });
+
+    openModal(`Daftar Anak — ${namaOrtu}`, wrap);
   }
 
   function openOrtuLinkModal(ortu, siswaList, onSaved) {
