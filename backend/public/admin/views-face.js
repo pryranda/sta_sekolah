@@ -361,7 +361,7 @@ window.STA = window.STA || {};
     }
 
     apiFetch('/face/admin/roster')
-      .then((r) => updatePendingTabBadge(r.meta?.pending || 0))
+      .then((r) => updatePendingTabBadge(r.pending ?? r.meta?.pending ?? 0))
       .catch(() => {});
 
     function setTab(tab) {
@@ -1080,7 +1080,8 @@ window.STA = window.STA || {};
 
       const res = await apiFetch('/face/admin/roster');
       const roster = res.data || [];
-      const pendingCount = Number(res.meta?.pending || 0);
+      const pendingCount = Number(res.pending ?? res.meta?.pending ?? roster.filter((x) => x.approval_status === 'pending').length);
+      const enrolledCount = Number(res.enrolled ?? res.meta?.enrolled ?? roster.filter((x) => x.approval_status === 'approved').length);
       updatePendingTabBadge(pendingCount);
 
       box.innerHTML = `
@@ -1096,7 +1097,7 @@ window.STA = window.STA || {};
         <div class="card">
           <div class="toolbar">
             <div>
-              <h3 class="card-title">Daftar Wajah Peserta (${res.meta?.enrolled ?? 0} / ${roster.length} aktif)</h3>
+              <h3 class="card-title">Daftar Wajah Peserta (${enrolledCount} / ${roster.length} aktif)</h3>
               <div class="hint">Tinjau &amp; setujui foto sampel siswa atau rekam langsung 1–3 sampel wajah lewat kamera / unggah foto.</div>
             </div>
             <div class="toolbar-filters">
