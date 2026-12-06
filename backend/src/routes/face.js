@@ -142,14 +142,21 @@ router.post('/self/attendance', asyncHandler(async (req, res) => {
   }
 
   const saved = parseStoredDescriptors(profile.descriptors);
-  const threshold = Math.min(0.65, Math.max(0.35, Number(req.body?.threshold || 0.52)));
+  const minSimParam = Number(req.body?.min_similarity);
+  const rawThreshold = Number.isFinite(minSimParam) && minSimParam >= 35 && minSimParam <= 90
+    ? ((100 - minSimParam) / 100) + 0.0049
+    : Number(req.body?.threshold || 0.52);
+  const threshold = Math.min(0.65, Math.max(0.10, rawThreshold));
+  const minPct = Number.isFinite(minSimParam) && minSimParam >= 35 && minSimParam <= 90
+    ? Math.round(minSimParam)
+    : Math.round((1 - threshold) * 100);
   const dist = bestMatchDistance(incoming, saved);
   const confidence = distanceToConfidence(dist);
 
   if (!Number.isFinite(dist) || dist > threshold) {
     return fail(
       res,
-      `Wajah tidak cocok dengan data akun Anda (kemiripan ${confidence}%, jarak ${Number.isFinite(dist) ? dist.toFixed(3) : '-'})`,
+      `Wajah tidak cocok dengan data akun Anda (kemiripan ${confidence}%, minimal ${minPct}%)`,
       403
     );
   }
@@ -406,12 +413,19 @@ router.post('/admin/attendance', ...onlySchoolAdmin, asyncHandler(async (req, re
   if (!profile) return fail(res, `Wajah ${person.nama} belum terdaftar`, 404);
 
   const saved = parseStoredDescriptors(profile.descriptors);
-  const threshold = Math.min(0.65, Math.max(0.35, Number(b.threshold || 0.55)));
+  const minSimParam = Number(b.min_similarity);
+  const rawThreshold = Number.isFinite(minSimParam) && minSimParam >= 35 && minSimParam <= 90
+    ? ((100 - minSimParam) / 100) + 0.0049
+    : Number(b.threshold || 0.55);
+  const threshold = Math.min(0.65, Math.max(0.10, rawThreshold));
+  const minPct = Number.isFinite(minSimParam) && minSimParam >= 35 && minSimParam <= 90
+    ? Math.round(minSimParam)
+    : Math.round((1 - threshold) * 100);
   const dist = bestMatchDistance(incoming, saved);
   const confidence = distanceToConfidence(dist);
 
   if (!Number.isFinite(dist) || dist > threshold) {
-    return fail(res, `Verifikasi wajah gagal untuk ${person.nama} (jarak ${Number.isFinite(dist) ? dist.toFixed(3) : '-'})`, 403);
+    return fail(res, `Verifikasi wajah gagal untuk ${person.nama} (kemiripan ${confidence}%, minimal ${minPct}%)`, 403);
   }
 
   const rawDevice = String(b.device_name || '').replace(/[\r\n\t]+/g, ' ').trim();

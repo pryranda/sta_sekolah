@@ -232,7 +232,10 @@ window.STA = window.STA || {};
       let enrolledCount = 0;
       let todayStatusMap = new Map();
       const recentScanAt = new Map();
+      const KEY_MIN_SIM = 'sta_kiosk_min_similarity';
       const initialDevice = (localStorage.getItem(KEY_DEVICE) || 'Mesin 1').trim().slice(0, 40) || 'Mesin 1';
+      const rawSavedSim = parseInt(localStorage.getItem(KEY_MIN_SIM) || '55', 10);
+      const savedMinSim = Number.isFinite(rawSavedSim) ? Math.min(90, Math.max(40, rawSavedSim)) : 55;
 
       function hideFlashOverlay() {
         if (flashTimer) {
@@ -331,8 +334,8 @@ window.STA = window.STA || {};
                 </select>
               </div>
               <div class="form-group">
-                <label for="kiosk-threshold">Batas Kemiripan (<span id="kiosk-th-label" class="text-mono">0.48</span>)</label>
-                <input id="kiosk-threshold" type="range" min="0.38" max="0.58" step="0.02" value="0.48" />
+                <label for="kiosk-threshold">Minimal Kemiripan (<span id="kiosk-th-label" class="text-mono">${savedMinSim}%</span>)</label>
+                <input id="kiosk-threshold" type="range" min="40" max="90" step="1" value="${savedMinSim}" />
               </div>
               <div class="form-group form-group-end">
                 <label class="check-inline">
@@ -538,7 +541,8 @@ window.STA = window.STA || {};
         const list = descRes.data || [];
         enrolledMap = new Map(list.map((item) => [`${item.person_type}:${item.person_id}`, item]));
         enrolledCount = list.length;
-        matcher = STA.face.buildMatcher(list, Number(thSlider.value));
+        // Bangun matcher dengan batas kandidat 0.62 (38%) lalu terapkan batas minimal % admin
+        matcher = STA.face.buildMatcher(list, 0.62);
 
         const nowStr = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
         lastSyncEl.textContent = list.length
@@ -590,6 +594,15 @@ window.STA = window.STA || {};
         }
       }
 
+      function getMinSimilarityPct() {
+        const v = parseInt(thSlider.value, 10);
+        return Number.isFinite(v) ? Math.min(90, Math.max(40, v)) : 55;
+      }
+
+      function similarityToMaxDistance(pct) {
+        return Number((((100 - pct) / 100) + 0.0049).toFixed(4));
+      }
+
       async function submitMatch(person, descriptor, confidence, { bypassCooldown = false } = {}) {
         if (busySubmit || disposed) return;
         const key = `${person.person_type}:${person.person_id}`;
@@ -601,6 +614,7 @@ window.STA = window.STA || {};
         try {
           const pos = await STA.face.getOptionalPosition();
           if (disposed) return;
+          const minSimPct = getMinSimilarityPct();
           const res = await apiFetch('/face/admin/attendance', {
             method: 'POST',
             body: {
@@ -608,7 +622,8 @@ window.STA = window.STA || {};
               person_id: person.person_id,
               descriptor,
               mode: box.querySelector('#kiosk-mode').value,
-              threshold: Math.min(0.65, Number(thSlider.value) + 0.05),
+              min_similarity: minSimPct,
+              threshold: similarityToMaxDistance(minSimPct),
               device_name: getDeviceName(),
               ...pos,
             },
@@ -678,38 +693,51 @@ window.STA = window.STA || {};
                 setFaceGuideState(guideEl, 'align', 'Belum ada wajah terdaftar');
               } else {
                 const match = matcher.findBestMatch(detected.rawDescriptor);
+                const minPct = getMinSimilarityPct();
                 if (match.label === 'unknown') {
                   STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Wajah tidak dikenali', color: '#DC2626' });
                   setFaceGuideState(guideEl, 'unknown', 'Wajah belum terdaftar');
                 } else {
                   const person = enrolledMap.get(match.label);
                   const conf = STA.face.distanceToConfidence(match.distance);
-                  const rec = todayStatusMap.get(match.label);
-                  const inCooldown = (Date.now() - (recentScanAt.get(match.label) || 0)) < 12000;
-                  const displayName = person ? person.nama : match.label;
-                  let boxLabel = `${displayName} (${conf}%)`;
-                  let guideHint = inCooldown
-                    ? `${displayName} — tunggu sebentar sebelum pindai ulang`
-                    : 'Wajah dikenali — mencatat absensi...';
-                  let boxColor = '#16A34A';
+                  if (conf < minPct) {
+                    STA.face.drawDetectionBox(cvs, vid, detected, {
+                      label: `Kemiripan ${conf}% (minimal ${minPct}%)`,
+                      color: '#D97706',
+                    });
+                    setFaceGuideState(
+                      guideEl,
+                      'align',
+                      `Kemiripan ${conf}% < minimal ${minPct}% — hadap lurus & pastikan cahaya cukup`
+                    );
+                  } else {
+                    const rec = todayStatusMap.get(match.label);
+                    const inCooldown = (Date.now() - (recentScanAt.get(match.label) || 0)) < 12000;
+                    const displayName = person ? person.nama : match.label;
+                    let boxLabel = `${displayName} (${conf}%)`;
+                    let guideHint = inCooldown
+                      ? `${displayName} — tunggu sebentar sebelum pindai ulang`
+                      : 'Wajah dikenali — mencatat absensi...';
+                    let boxColor = '#16A34A';
 
-                  if (rec && rec.jam_masuk && rec.jam_pulang) {
-                    boxLabel = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
-                    guideHint = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
-                    boxColor = '#16A34A';
-                  } else if (rec && rec.jam_masuk) {
-                    boxLabel = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
-                    guideHint = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
-                    boxColor = '#16A34A';
-                  }
+                    if (rec && rec.jam_masuk && rec.jam_pulang) {
+                      boxLabel = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                      guideHint = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                      boxColor = '#16A34A';
+                    } else if (rec && rec.jam_masuk) {
+                      boxLabel = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                      guideHint = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                      boxColor = '#16A34A';
+                    }
 
-                  setFaceGuideState(guideEl, 'matched', guideHint);
-                  STA.face.drawDetectionBox(cvs, vid, detected, {
-                    label: boxLabel,
-                    color: boxColor,
-                  });
-                  if (person && !inCooldown) {
-                    await submitMatch(person, detected.descriptor, conf);
+                    setFaceGuideState(guideEl, 'matched', guideHint);
+                    STA.face.drawDetectionBox(cvs, vid, detected, {
+                      label: boxLabel,
+                      color: boxColor,
+                    });
+                    if (person && !inCooldown) {
+                      await submitMatch(person, detected.descriptor, conf);
+                    }
                   }
                 }
               }
@@ -788,6 +816,20 @@ window.STA = window.STA || {};
           }
           const person = enrolledMap.get(match.label);
           const conf = STA.face.distanceToConfidence(match.distance);
+          const minPct = getMinSimilarityPct();
+          if (conf < minPct) {
+            if (box.querySelector('#kiosk-sound').checked) STA.face.playChime(false);
+            showFlashOverlay({
+              tone: 'error',
+              actionLabel: 'Kemiripan Kurang',
+              name: person ? person.nama : 'Wajah Tidak Memenuhi Batas',
+              sublabel: `Kemiripan ${conf}% (minimal ${minPct}%)`,
+              confidence: conf,
+              row: null,
+              message: `Nilai kemiripan ${conf}% belum mencapai batas minimal ${minPct}%.`,
+            });
+            return;
+          }
           await submitMatch(person, detected.descriptor, conf, { bypassCooldown: true });
         } catch (err) {
           toast(err.message, 'error');
@@ -833,10 +875,9 @@ window.STA = window.STA || {};
       };
 
       thSlider.oninput = () => {
-        thLabel.textContent = Number(thSlider.value).toFixed(2);
-        if (enrolledMap.size) {
-          matcher = STA.face.buildMatcher(Array.from(enrolledMap.values()), Number(thSlider.value));
-        }
+        const pct = getMinSimilarityPct();
+        thLabel.textContent = `${pct}%`;
+        localStorage.setItem(KEY_MIN_SIM, String(pct));
       };
       targetSel.onchange = () => loadDescriptorsAndModels().catch((err) => toast(err.message, 'error'));
       box.querySelector('#kiosk-refresh-today').onclick = loadTodayFeed;
