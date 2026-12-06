@@ -1080,6 +1080,7 @@ router.post('/mapel/import', asyncHandler(async (req, res) => {
 // ====================================================================
 router.get('/dashboard', asyncHandler(async (req, res) => {
   const sekolahId = req.user.sekolah_id;
+  const isKeuangan = req.user?.jabatan === 'keuangan';
   const [siswa, guru, kelas, mapel] = await Promise.all([
     queryOne(`SELECT COUNT(*) AS c FROM siswa WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM guru  WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
@@ -1087,17 +1088,21 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     queryOne(`SELECT COUNT(*) AS c FROM mapel WHERE sekolah_id = ?`, [sekolahId]),
   ]);
 
-  const pendingBayar = await queryOne(
-    `SELECT COUNT(*) AS c FROM pembayaran WHERE sekolah_id = ? AND status = 'pending'`, [sekolahId]
-  );
-
-  return ok(res, {
+  const data = {
     total_siswa: toNum(siswa?.c),
     total_guru: toNum(guru?.c),
     total_kelas: toNum(kelas?.c),
     total_mapel: toNum(mapel?.c),
-    pembayaran_pending: toNum(pendingBayar?.c),
-  }, 'Ringkasan berhasil dimuat');
+  };
+
+  if (isKeuangan) {
+    const pendingBayar = await queryOne(
+      `SELECT COUNT(*) AS c FROM pembayaran WHERE sekolah_id = ? AND status = 'pending'`, [sekolahId]
+    );
+    data.pembayaran_pending = toNum(pendingBayar?.c);
+  }
+
+  return ok(res, data, 'Ringkasan berhasil dimuat');
 }));
 
 // ====================================================================

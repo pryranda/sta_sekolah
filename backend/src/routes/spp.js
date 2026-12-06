@@ -6,15 +6,26 @@ const { query, queryOne, withTransaction } = require('../db');
 const {
   ok, fail, asyncHandler, uuid, nowDateTimeStr, todayStr, toNum,
 } = require('../utils/helpers');
-const { authenticate, requireRole, forbidYayasan } = require('../middleware/auth');
+const { authenticate, requireRole, requireKeuangan, forbidYayasan } = require('../middleware/auth');
 const { uploadBukti } = require('../middleware/upload');
 const { requireScoped } = require('../utils/tenant');
 
 const router = express.Router();
 router.use(authenticate);
 
-const onlyOrtu = [requireRole('orang_tua', 'admin'), forbidYayasan];
-const onlyAdmin = [requireRole('admin'), forbidYayasan];
+// Hanya Orang Tua atau akun Admin Keuangan yang boleh mengakses tagihan/pembayaran orang tua.
+function allowOrtuOrKeuangan(req, res, next) {
+  if (req.user.role === 'orang_tua') return next();
+  if (req.user.role === 'admin' && req.user.jabatan === 'keuangan') return next();
+  return fail(
+    res,
+    'Akses ditolak: modul Keuangan & SPP hanya dapat diakses oleh akun Keuangan atau Orang Tua',
+    403
+  );
+}
+
+const onlyOrtu = [requireRole('orang_tua', 'admin'), forbidYayasan, allowOrtuOrKeuangan];
+const onlyAdmin = [requireRole('admin'), forbidYayasan, requireKeuangan];
 
 // ====================================================================
 // GET /api/spp/parent/tagihan
@@ -96,6 +107,7 @@ router.get('/parent/tagihan', onlyOrtu, asyncHandler(async (req, res) => {
 // POST /api/spp/upload-bukti   (multipart field: bukti / file)
 // ====================================================================
 router.post('/upload-bukti',
+  onlyOrtu,
   uploadBukti.fields([{ name: 'bukti', maxCount: 1 }, { name: 'file', maxCount: 1 }]),
   asyncHandler(async (req, res) => {
     const f = (req.files?.bukti?.[0]) || (req.files?.file?.[0]);

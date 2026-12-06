@@ -46,7 +46,7 @@ window.STA = window.STA || {};
     const d = dashRes.data || {};
     const s = sekolahRes.data;
     const isKeuangan = STA.state.user?.jabatan === 'keuangan';
-    STA.state.pendingCount = Number(d.pembayaran_pending || 0);
+    STA.state.pendingCount = isKeuangan ? Number(d.pembayaran_pending || 0) : 0;
     STA.updateSidebarBadges();
 
     root.innerHTML = `
@@ -80,16 +80,17 @@ window.STA = window.STA || {};
             </div>
             <div class="stat-value">${esc(d.total_mapel ?? 0)}</div>
           </div>
-        ` : ''}
-        <div class="stat-card">
-          <div class="kpi-head">
-            <div class="stat-label">Verifikasi SPP Pending</div>
-            ${icon('wallet', 20)}
+        ` : `
+          <div class="stat-card">
+            <div class="kpi-head">
+              <div class="stat-label">Verifikasi SPP Pending</div>
+              ${icon('wallet', 20)}
+            </div>
+            <div class="stat-value${d.pembayaran_pending > 0 ? ' text-danger' : ''}">
+              ${esc(d.pembayaran_pending ?? 0)}
+            </div>
           </div>
-          <div class="stat-value${d.pembayaran_pending > 0 ? ' text-danger' : ''}">
-            ${esc(d.pembayaran_pending ?? 0)}
-          </div>
-        </div>
+        `}
       </div>
 
       <div class="card">
@@ -103,7 +104,6 @@ window.STA = window.STA || {};
             <button class="btn btn-primary" data-go="siswa-import">Upload CSV / Excel Siswa</button>
             <button class="btn btn-soft" data-go="siswa">Kelola Data Siswa</button>
             <button class="btn btn-outline" data-go="guru">Kelola Data Guru</button>
-            <button class="btn btn-outline" data-go="spp">Verifikasi & Tagihan SPP</button>
             <button class="btn btn-outline" data-go="jadwal">Atur & Generate Jadwal</button>
             <button class="btn btn-outline" data-go="sekolah">Pengaturan Sekolah</button>
           `}

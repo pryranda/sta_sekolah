@@ -85,6 +85,18 @@ function forbidKeuangan(req, res, next) {
   return next();
 }
 
+/** Hanya izinkan admin berjabatan 'keuangan' (bendahara sekolah). */
+function requireKeuangan(req, res, next) {
+  if (req.user && req.user.role === 'admin' && req.user.jabatan === 'keuangan') {
+    return next();
+  }
+  return fail(
+    res,
+    'Akses ditolak: modul Keuangan & SPP hanya dapat diakses oleh akun Keuangan',
+    403
+  );
+}
+
 /** Tolak admin berjabatan 'yayasan' dari endpoint satuan pendidikan tunggal. */
 function forbidYayasan(req, res, next) {
   if (req.user && req.user.role === 'admin' && req.user.jabatan === 'yayasan') {
@@ -97,4 +109,4 @@ function forbidYayasan(req, res, next) {
   return next();
 }
 
-module.exports = { authenticate, requireRole, forbidKeuangan, forbidYayasan };
+module.exports = { authenticate, requireRole, forbidKeuangan, requireKeuangan, forbidYayasan };

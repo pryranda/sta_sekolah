@@ -21,11 +21,10 @@ window.STA = window.STA || {};
     { icon: 'layers', id: 'kelas', title: 'Data Kelas', subtitle: 'Daftar kelas & wali kelas', render: () => STA.viewsData.renderKelas },
     { icon: 'book', id: 'mapel', title: 'Mapel & Pengampu', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
     { icon: 'heart', id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
-    { section: 'Akademik & Keuangan' },
+    { section: 'Akademik & Operasional' },
     { icon: 'scan', id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },
     { icon: 'calendar', id: 'jadwal', title: 'Jadwal & Libur', subtitle: 'Generator jadwal otomatis & hari libur', render: () => STA.viewsOps.renderJadwal },
     { icon: 'megaphone', id: 'pengumuman', title: 'Pengumuman', subtitle: 'Publikasi pengumuman sekolah', render: () => STA.viewsOps.renderPengumuman },
-    { icon: 'wallet', id: 'spp', title: 'Keuangan & SPP', subtitle: 'Verifikasi bukti bayar, tagihan & laporan', badgeKey: 'pending', render: () => STA.viewsOps.renderSpp },
     { section: 'Sistem' },
     { icon: 'settings', id: 'sekolah', title: 'Pengaturan Sekolah', subtitle: 'Identitas, logo, jam & lokasi GPS', render: () => STA.viewsOps.renderSekolahSettings },
   ];

@@ -293,40 +293,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               color: Colors.purple,
                               onTap: () => _navigateTo(const AdminKelasScreen()),
                             ),
-                            _buildMenuCardWithBadge(
-                              icon: Icons.verified_user,
-                              title: 'Verifikasi SPP',
-                              subtitle: 'Verifikasi pembayaran SPP',
-                              color: const Color(0xFF7BC8A4),
-                              badgeCount: 0,
-                              isLoadingBadge: false,
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => const AdminSppVerificationScreen()),
-                                );
-                              },
-                            ),
                             _buildMenuCard(
                               icon: Icons.school,
                               title: 'Siswa',
                               subtitle: 'Kelola data siswa',
                               color: Colors.teal,
                               onTap: () => _navigateTo(const AdminSiswaScreen()),
-                            ),
-                            _buildMenuCard(
-                              icon: Icons.receipt_long,
-                              title: 'Generate SPP',
-                              subtitle: 'Semua jenis sekaligus',
-                              color: Colors.purple,
-                              onTap: () => _navigateTo(const AdminSppGenerateAllScreen()),
-                            ),
-                            _buildMenuCard(
-                              icon: Icons.bar_chart,
-                              title: 'Laporan Keuangan',
-                              subtitle: 'Dashboard laporan bulanan',
-                              color: Colors.indigo,
-                              onTap: () => _navigateTo(const AdminLaporanKeuanganScreen()),
                             ),
                           ],
                         ),
