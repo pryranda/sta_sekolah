@@ -19,7 +19,7 @@ window.STA = window.STA || {};
     { icon: 'graduation', id: 'siswa', title: 'Data Siswa', subtitle: 'Kelola & upload massal data siswa', render: () => STA.viewsData.renderSiswa },
     { icon: 'users', id: 'guru', title: 'Data Guru', subtitle: 'Kelola & upload massal data guru', render: () => STA.viewsData.renderGuru },
     { icon: 'layers', id: 'kelas', title: 'Data Kelas', subtitle: 'Daftar kelas & wali kelas', render: () => STA.viewsData.renderKelas },
-    { icon: 'book', id: 'mapel', title: 'Mapel & Pengampu', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
+    { icon: 'book', id: 'mapel', title: 'Mapel & Pengajar', subtitle: 'Mata pelajaran dan mapping guru', render: () => STA.viewsData.renderMapel },
     { icon: 'heart', id: 'ortu', title: 'Orang Tua', subtitle: 'Akun orang tua & penautan anak', render: () => STA.viewsData.renderOrtu },
     { section: 'Akademik & Operasional' },
     { icon: 'scan', id: 'face-absensi', title: 'Absensi Wajah', subtitle: 'Kiosk face recognition & pendaftaran wajah', render: () => STA.viewsFace.renderFaceAbsensi },

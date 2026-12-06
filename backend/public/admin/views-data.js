@@ -55,7 +55,7 @@ window.STA = window.STA || {};
       step: 2,
       title: 'Upload Data Guru',
       badge: 'Wajib Sebelum Kelas',
-      why: 'Upload Guru terlebih dahulu agar daftar guru langsung tersedia saat memilih Wali Kelas dan Mapping Guru Pengampu Mapel.',
+      why: 'Upload Guru terlebih dahulu agar daftar guru langsung tersedia saat memilih Wali Kelas dan Mapping Guru Pengajar Mapel.',
       requiredNote: 'Kolom wajib: nama serta minimal salah satu username/nip/email, dan password (min. 6 karakter). jenis_kelamin diisi L atau P.',
       goTarget: 'guru-import',
       goLabel: 'Upload Guru',
@@ -121,9 +121,9 @@ window.STA = window.STA || {};
     {
       key: 'mapel',
       step: 4,
-      title: 'Upload Mata Pelajaran & Mapping Pengampu',
+      title: 'Upload Mata Pelajaran & Mapping Pengajar',
       badge: 'Untuk Jadwal',
-      why: 'Upload daftar mata pelajaran lalu hubungkan guru pengampu ke kelas di menu Mapel & Pengampu agar Generator Jadwal bisa dijalankan.',
+      why: 'Upload daftar mata pelajaran lalu hubungkan guru pengajar ke mapel di menu Mapel & Pengajar agar Generator Jadwal bisa dijalankan.',
       requiredNote: 'Kolom wajib: kode_mapel dan nama_mapel. Kolom tingkat boleh dikosongkan jika berlaku untuk semua tingkat.',
       goTarget: 'mapel-import',
       goLabel: 'Upload Mapel',
@@ -1263,7 +1263,7 @@ window.STA = window.STA || {};
         const mapels = mapelRes.data || [];
         box.innerHTML = `
           <div class="card">
-            <div class="card-header"><h3 class="card-title">Tambah Pengampu Guru - Mapel</h3></div>
+            <div class="card-header"><h3 class="card-title">Tambah Pengajar Guru - Mapel</h3></div>
             <form id="gm-form" class="toolbar mb-0">
               <div class="toolbar-filters">
                 <select name="guru_id" required>
@@ -1279,7 +1279,7 @@ window.STA = window.STA || {};
             </form>
           </div>
           <div class="card">
-            <div class="card-header"><h3 class="card-title">Daftar Pengampu (${mappings.length})</h3></div>
+            <div class="card-header"><h3 class="card-title">Daftar Pengajar (${mappings.length})</h3></div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Guru</th><th>NIP</th><th>Mata Pelajaran</th><th>Kode</th><th>Aksi</th></tr></thead>

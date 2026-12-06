@@ -115,7 +115,7 @@ class _AdminScheduleEditorScreenState extends State<AdminScheduleEditorScreen> {
                 DropdownButtonFormField<String>(
                   value: selectedGuru,
                   decoration: const InputDecoration(
-                    labelText: 'Guru Pengampu',
+                    labelText: 'Guru Pengajar',
                     prefixIcon: Icon(Icons.person),
                     border: OutlineInputBorder(),
                   ),

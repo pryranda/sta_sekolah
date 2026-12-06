@@ -158,7 +158,7 @@ window.STA = window.STA || {};
           </select>
         </div>
         <div class="form-group">
-          <label>Guru Pengampu</label>
+          <label>Guru Pengajar</label>
           <select name="guru_id">
             <option value="">-- Belum Terisi --</option>
             ${guruList.map((g) => `<option value="${esc(g.id)}" ${slot.guru_id === g.id ? 'selected' : ''}>${esc(g.nama)}</option>`).join('')}
