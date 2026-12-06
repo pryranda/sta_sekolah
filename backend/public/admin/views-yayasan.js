@@ -3,7 +3,7 @@
 window.STA = window.STA || {};
 
 (function (STA) {
-  const { apiFetch } = STA.api;
+  const { apiFetch, resolveAssetUrl } = STA.api;
   const {
     esc, formatRp, formatDate, formatTime, todayIso, schoolAvatarHtml, icon,
     toast, openModal, closeModal,
@@ -399,7 +399,7 @@ window.STA = window.STA || {};
                     <td>${esc(p.jenis_pembayaran)}<div class="hint">${esc(p.periode_bulan)}/${esc(p.periode_tahun)}</div></td>
                     <td><strong class="text-mono">${esc(formatRp(p.jumlah_bayar))}</strong><div class="hint">${esc(p.metode_bayar || '-')}</div></td>
                     <td>${esc(formatDate(p.tanggal_bayar))}</td>
-                    <td>${p.bukti_transfer_url ? `<a href="${esc(p.bukti_transfer_url)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Lihat Bukti</a>` : '<span class="hint">-</span>'}</td>
+                    <td>${p.bukti_transfer_url ? `<a href="${esc(resolveAssetUrl(p.bukti_transfer_url))}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Lihat Bukti</a>` : '<span class="hint">-</span>'}</td>
                     <td>
                       <div class="row-actions">
                         <button class="btn btn-primary btn-sm" data-yk-approve="${esc(p.id)}">Setujui</button>

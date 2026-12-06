@@ -10,22 +10,45 @@ window.STA = window.STA || {};
 
   function getDefaultApiUrl() {
     const loc = window.location;
-    if (loc.protocol.startsWith('http') && loc.hostname && !['localhost', '127.0.0.1'].includes(loc.hostname)) {
-      return `${loc.protocol}//${loc.hostname}:5001/api`;
+    if (loc.protocol.startsWith('http') && loc.origin && loc.origin !== 'null') {
+      return `${loc.origin}/api`;
     }
     return DEFAULT_API_FALLBACK;
   }
 
   function getApiUrl() {
-    const saved = localStorage.getItem(STORAGE_API);
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
-    return getDefaultApiUrl();
+    const fallback = getDefaultApiUrl();
+    const saved = (localStorage.getItem(STORAGE_API) || '').trim().replace(/\/+$/, '');
+    if (!saved) return fallback;
+    // Otomatis perbaiki URL lama (:5001 atau http:// di halaman https://) yang gagal di balik HAProxy/reverse proxy
+    if (window.location.protocol === 'https:') {
+      const brokenSameHostPort = `https://${window.location.hostname}:5001/api`;
+      if (saved === brokenSameHostPort || saved.startsWith('http://')) {
+        localStorage.removeItem(STORAGE_API);
+        return fallback;
+      }
+    }
+    return saved;
   }
 
   function setApiUrl(url) {
     const clean = String(url || '').trim().replace(/\/+$/, '');
-    if (clean) localStorage.setItem(STORAGE_API, clean);
+    const def = getDefaultApiUrl();
+    if (clean && clean !== def) localStorage.setItem(STORAGE_API, clean);
     else localStorage.removeItem(STORAGE_API);
+  }
+
+  /** Ubah URL /uploads/... (termasuk http://IP:5001/uploads/...) agar same-origin (bebas mixed-content di HTTPS). */
+  function resolveAssetUrl(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (val.startsWith('data:')) return val;
+    if (window.location.protocol.startsWith('http') && window.location.origin && window.location.origin !== 'null') {
+      if (val.startsWith('/uploads/')) return `${window.location.origin}${val}`;
+      const m = /^https?:\/\/[^/]+(\/uploads\/.+)$/i.exec(val);
+      if (m) return `${window.location.origin}${m[1]}`;
+    }
+    return val;
   }
 
   function getToken() {
@@ -167,7 +190,7 @@ window.STA = window.STA || {};
 
   function schoolAvatarHtml(school, size = 40) {
     const s = Number(size) || 40;
-    const logo = school && school.logo_url;
+    const logo = resolveAssetUrl(school && school.logo_url);
     const name = String((school && school.nama) || 'Sekolah');
     const el = document.createElement(logo ? 'img' : 'div');
     el.className = logo ? 'school-avatar' : 'school-avatar school-avatar-fallback';
@@ -242,6 +265,7 @@ window.STA = window.STA || {};
     getDefaultApiUrl,
     getApiUrl,
     setApiUrl,
+    resolveAssetUrl,
     getToken,
     getUser,
     setSession,

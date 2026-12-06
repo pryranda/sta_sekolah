@@ -6,6 +6,8 @@ const path = require('path');
 
 const PORT = parseInt(process.env.ADMIN_WEB_PORT || '8082', 10);
 const HOST = process.env.ADMIN_WEB_HOST || '0.0.0.0';
+const API_UPSTREAM_HOST = process.env.API_UPSTREAM_HOST || '127.0.0.1';
+const API_UPSTREAM_PORT = parseInt(process.env.API_UPSTREAM_PORT || process.env.PORT || '5001', 10);
 const ROOT_DIR = path.resolve(__dirname, '..', 'public', 'admin');
 
 const MIME_TYPES = {
@@ -26,17 +28,77 @@ function sendError(res, status, message) {
   res.end(message);
 }
 
-const server = http.createServer((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    return sendError(res, 405, 'Method Not Allowed');
+function isProxiedPath(pathname) {
+  return (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/uploads' ||
+    pathname.startsWith('/uploads/')
+  );
+}
+
+function proxyToApi(req, res) {
+  const headers = { ...req.headers };
+  delete headers.connection;
+  const remoteIp = req.socket?.remoteAddress || '';
+  if (remoteIp) {
+    headers['x-forwarded-for'] = headers['x-forwarded-for']
+      ? `${headers['x-forwarded-for']}, ${remoteIp}`
+      : remoteIp;
+  }
+  if (!headers['x-forwarded-host'] && req.headers.host) {
+    headers['x-forwarded-host'] = req.headers.host;
+  }
+  if (!headers['x-forwarded-proto']) {
+    headers['x-forwarded-proto'] = 'http';
   }
 
+  const proxyReq = http.request(
+    {
+      hostname: API_UPSTREAM_HOST,
+      port: API_UPSTREAM_PORT,
+      path: req.url || '/',
+      method: req.method,
+      headers,
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on('error', () => {
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      success: false,
+      message: 'Layanan API sedang tidak dapat dijangkau',
+      data: null,
+    }));
+  });
+
+  req.pipe(proxyReq);
+}
+
+const server = http.createServer((req, res) => {
   let reqPath = '/';
   try {
     const parsed = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     reqPath = decodeURIComponent(parsed.pathname);
   } catch {
     return sendError(res, 400, 'Bad Request');
+  }
+
+  // Reverse proxy same-origin /api/* & /uploads/* ke sta-api lokal (agar jalan mulus lewat HAProxy HTTPS)
+  if (isProxiedPath(reqPath)) {
+    return proxyToApi(req, res);
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendError(res, 405, 'Method Not Allowed');
   }
 
   const relative = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');

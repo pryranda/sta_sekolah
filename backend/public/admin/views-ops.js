@@ -3,7 +3,7 @@
 window.STA = window.STA || {};
 
 (function (STA) {
-  const { apiFetch } = STA.api;
+  const { apiFetch, resolveAssetUrl } = STA.api;
   const { esc, formatRp, formatDate, formatTime, icon, schoolAvatarHtml, toast, openModal, closeModal, confirmDialog } = STA.ui;
 
   // ====================================================================
@@ -465,7 +465,7 @@ window.STA = window.STA || {};
                   <td>${esc(p.jenis_pembayaran)}<div class="hint">${esc(p.periode_bulan)}/${esc(p.periode_tahun)}</div></td>
                   <td><strong>${esc(formatRp(p.jumlah_bayar))}</strong><div class="hint">${esc(p.metode_bayar)}</div></td>
                   <td>${esc(p.nama_orang_tua || '-')}</td>
-                  <td>${p.bukti_transfer_url ? `<a class="btn btn-outline btn-sm" href="${esc(p.bukti_transfer_url)}" target="_blank" rel="noopener">Lihat Bukti</a>` : '<span class="hint">-</span>'}</td>
+                  <td>${p.bukti_transfer_url ? `<a class="btn btn-outline btn-sm" href="${esc(resolveAssetUrl(p.bukti_transfer_url))}" target="_blank" rel="noopener">Lihat Bukti</a>` : '<span class="hint">-</span>'}</td>
                   <td>
                     <div class="row-actions">
                       <button class="btn btn-primary btn-sm" data-verify="approved" data-id="${esc(p.id)}">Setujui</button>
@@ -756,7 +756,7 @@ window.STA = window.STA || {};
       <div class="form-group full">
         <label>Logo Sekolah</label>
         <div class="logo-uploader">
-          <img id="sch-logo-preview" class="logo-preview-img${s.logo_url ? '' : ' hidden'}" src="${esc(s.logo_url || '')}" alt="Logo" />
+          <img id="sch-logo-preview" class="logo-preview-img${s.logo_url ? '' : ' hidden'}" src="${esc(resolveAssetUrl(s.logo_url || ''))}" alt="Logo" />
           <div class="form-group">
             <input id="sch-logo-file" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <input id="sch-logo-url" name="logo_url" type="hidden" value="${esc(s.logo_url || '')}" />
@@ -801,7 +801,7 @@ window.STA = window.STA || {};
 
     const syncPreview = (url, customStatus) => {
       if (url) {
-        preview.src = url;
+        preview.src = resolveAssetUrl(url);
         preview.classList.remove('hidden');
         clearBtn.classList.remove('hidden');
         uploadBtn.textContent = 'Ganti Logo (PNG/JPG/WEBP)';

@@ -3,7 +3,7 @@
 window.STA = window.STA || {};
 
 (function (STA) {
-  const { getApiUrl, setApiUrl, getToken, getUser, setSession, clearSession, apiFetch } = STA.api;
+  const { getApiUrl, setApiUrl, resolveAssetUrl, getToken, getUser, setSession, clearSession, apiFetch } = STA.api;
   const { esc, toast, openModal, closeModal, icon } = STA.ui;
 
   STA.state = {
@@ -153,7 +153,7 @@ window.STA = window.STA || {};
   }
 
   function applyBrandVisuals(brand) {
-    const logoUrl = brand && brand.logo_url ? String(brand.logo_url).trim() : '';
+    const logoUrl = brand && brand.logo_url ? resolveAssetUrl(brand.logo_url) : '';
     const schoolName = brand && brand.nama ? String(brand.nama).trim() : '';
 
     const heroLogo = document.getElementById('login-hero-logo');
@@ -179,13 +179,14 @@ window.STA = window.STA || {};
     const logoImg = document.getElementById('sidebar-logo');
     const fallback = document.getElementById('sidebar-logo-fallback');
     if (!logoImg || !fallback) return;
-    if (url) {
+    const resolved = resolveAssetUrl(url);
+    if (resolved) {
       logoImg.onerror = () => {
         logoImg.onerror = null;
         logoImg.classList.add('hidden');
         fallback.classList.remove('hidden');
       };
-      logoImg.src = url;
+      logoImg.src = resolved;
       logoImg.alt = altText || 'Logo Sekolah';
       logoImg.classList.remove('hidden');
       fallback.classList.add('hidden');
