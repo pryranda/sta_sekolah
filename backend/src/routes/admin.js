@@ -1081,11 +1081,12 @@ router.post('/mapel/import', asyncHandler(async (req, res) => {
 router.get('/dashboard', asyncHandler(async (req, res) => {
   const sekolahId = req.user.sekolah_id;
   const isKeuangan = req.user?.jabatan === 'keuangan';
-  const [siswa, guru, kelas, mapel] = await Promise.all([
+  const [siswa, guru, kelas, mapel, orangTua] = await Promise.all([
     queryOne(`SELECT COUNT(*) AS c FROM siswa WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM guru  WHERE sekolah_id = ? AND status = 'aktif'`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM kelas WHERE sekolah_id = ?`, [sekolahId]),
     queryOne(`SELECT COUNT(*) AS c FROM mapel WHERE sekolah_id = ?`, [sekolahId]),
+    queryOne(`SELECT COUNT(*) AS c FROM orang_tua WHERE sekolah_id = ?`, [sekolahId]),
   ]);
 
   const data = {
@@ -1093,6 +1094,7 @@ router.get('/dashboard', asyncHandler(async (req, res) => {
     total_guru: toNum(guru?.c),
     total_kelas: toNum(kelas?.c),
     total_mapel: toNum(mapel?.c),
+    total_orang_tua: toNum(orangTua?.c),
   };
 
   if (isKeuangan) {

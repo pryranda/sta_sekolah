@@ -35,6 +35,257 @@ window.STA = window.STA || {};
   }
 
   // ====================================================================
+  // PANDUAN SETUP SEKOLAH BARU & CONTOH TEMPLATE CSV
+  // ====================================================================
+  const SETUP_GUIDE_STEPS = [
+    {
+      key: 'sekolah',
+      step: 1,
+      title: 'Pengaturan Sekolah (Logo, Jam & GPS)',
+      badge: 'Langkah Awal',
+      why: 'Isi identitas sekolah, unggah logo sekolah agar menimpa logo default, serta atur jam masuk/pulang & koordinat GPS untuk absensi.',
+      requiredNote: 'Isi Nama Sekolah, Logo (PNG/JPG/WEBP), Jam Masuk & Pulang, serta Latitude/Longitude & Radius GPS.',
+      goTarget: 'sekolah',
+      goLabel: 'Buka Pengaturan',
+      isDone: (d, s) => Boolean(s && (s.logo_url || (s.alamat && Number(s.latitude || 0) !== 0))),
+      countLabel: (_d, s) => (s?.logo_url ? 'Logo aktif' : 'Belum unggah logo'),
+    },
+    {
+      key: 'guru',
+      step: 2,
+      title: 'Upload Data Guru',
+      badge: 'Wajib Sebelum Kelas',
+      why: 'Upload Guru terlebih dahulu agar daftar guru langsung tersedia saat memilih Wali Kelas dan Mapping Guru Pengampu Mapel.',
+      requiredNote: 'Kolom wajib: nama serta minimal salah satu username/nip/email, dan password (min. 6 karakter). jenis_kelamin diisi L atau P.',
+      goTarget: 'guru-import',
+      goLabel: 'Upload Guru',
+      templateFilename: 'template-upload-guru.csv',
+      headers: ['nama', 'nip', 'username', 'password', 'jenis_kelamin', 'no_hp', 'email', 'alamat'],
+      previewCols: ['nama', 'nip', 'username', 'password', 'jenis_kelamin', 'no_hp'],
+      sampleRows: [
+        {
+          nama: 'Siti Aminah, S.Pd',
+          nip: '198704122010012001',
+          username: 'guru.siti',
+          password: 'guru123',
+          jenis_kelamin: 'P',
+          no_hp: '08129876543',
+          email: 'siti@sekolah.sch.id',
+          alamat: 'Jl. Merdeka No. 5',
+        },
+        {
+          nama: 'Budi Hartono, S.Pd',
+          nip: '198905202014021002',
+          username: 'guru.budi',
+          password: 'guru123',
+          jenis_kelamin: 'L',
+          no_hp: '08134567890',
+          email: 'budi@sekolah.sch.id',
+          alamat: 'Jl. Pendidikan No. 12',
+        },
+      ],
+      isDone: (d) => Number(d.total_guru || 0) > 0,
+      countLabel: (d) => `${Number(d.total_guru || 0)} guru`,
+    },
+    {
+      key: 'kelas',
+      step: 3,
+      title: 'Buat Data Kelas & Wali Kelas',
+      badge: 'Wajib Sebelum Siswa',
+      why: 'Buat semua nama kelas (mis. 1A, 1B, 2A) sebelum upload siswa agar kolom kelas pada CSV siswa otomatis cocok ke kelasnya.',
+      requiredNote: 'Isi Nama Kelas (mis. 1A), Tingkat (angka 1-12), Kapasitas, Tahun Ajaran (2026/2027), dan pilih Wali Kelas dari Guru Langkah 2.',
+      goTarget: 'kelas',
+      goLabel: 'Kelola Kelas',
+      previewCols: ['nama_kelas', 'tingkat', 'kapasitas', 'tahun_ajaran', 'wali_kelas', 'ruangan'],
+      sampleRows: [
+        {
+          nama_kelas: '1A',
+          tingkat: '1',
+          kapasitas: '30',
+          tahun_ajaran: '2026/2027',
+          wali_kelas: 'Siti Aminah, S.Pd',
+          ruangan: 'R-101',
+        },
+        {
+          nama_kelas: '1B',
+          tingkat: '1',
+          kapasitas: '30',
+          tahun_ajaran: '2026/2027',
+          wali_kelas: 'Budi Hartono, S.Pd',
+          ruangan: 'R-102',
+        },
+      ],
+      isDone: (d) => Number(d.total_kelas || 0) > 0,
+      countLabel: (d) => `${Number(d.total_kelas || 0)} kelas`,
+    },
+    {
+      key: 'mapel',
+      step: 4,
+      title: 'Upload Mata Pelajaran & Mapping Pengampu',
+      badge: 'Untuk Jadwal',
+      why: 'Upload daftar mata pelajaran lalu hubungkan guru pengampu ke kelas di menu Mapel & Pengampu agar Generator Jadwal bisa dijalankan.',
+      requiredNote: 'Kolom wajib: kode_mapel dan nama_mapel. Kolom tingkat boleh dikosongkan jika berlaku untuk semua tingkat.',
+      goTarget: 'mapel-import',
+      goLabel: 'Upload Mapel',
+      templateFilename: 'template-mapel.csv',
+      headers: ['kode_mapel', 'nama_mapel', 'tingkat', 'jam_per_pekan'],
+      previewCols: ['kode_mapel', 'nama_mapel', 'tingkat', 'jam_per_pekan'],
+      sampleRows: [
+        { kode_mapel: 'MTK', nama_mapel: 'Matematika', tingkat: '', jam_per_pekan: '6' },
+        { kode_mapel: 'BIND', nama_mapel: 'Bahasa Indonesia', tingkat: '', jam_per_pekan: '6' },
+      ],
+      isDone: (d) => Number(d.total_mapel || 0) > 0,
+      countLabel: (d) => `${Number(d.total_mapel || 0)} mapel`,
+    },
+    {
+      key: 'siswa',
+      step: 5,
+      title: 'Upload Data Siswa (Murid)',
+      badge: 'Wajib Sebelum Orang Tua',
+      why: 'Upload Siswa setelah Kelas dibuat. Nama kelas di kolom kelas harus sama persis (mis. 1A). NIS siswa nantinya dipakai untuk menautkan Orang Tua.',
+      requiredNote: 'Kolom wajib: nama dan nis. Format tanggal_lahir: YYYY-MM-DD (mis. 2015-04-12). Jika username kosong, otomatis pakai NIS.',
+      goTarget: 'siswa-import',
+      goLabel: 'Upload Siswa',
+      templateFilename: 'template-upload-siswa.csv',
+      headers: ['nama', 'nis', 'nisn', 'kelas', 'jenis_kelamin', 'tempat_lahir', 'tanggal_lahir', 'agama', 'no_hp', 'email', 'alamat', 'tahun_ajaran', 'username', 'password'],
+      previewCols: ['nama', 'nis', 'kelas', 'jenis_kelamin', 'tanggal_lahir', 'username', 'password'],
+      sampleRows: [
+        {
+          nama: 'Ahmad Fauzi',
+          nis: '2026001',
+          nisn: '0123456789',
+          kelas: '1A',
+          jenis_kelamin: 'L',
+          tempat_lahir: 'Bandung',
+          tanggal_lahir: '2019-04-12',
+          agama: 'Islam',
+          no_hp: '08123456789',
+          email: 'ahmad@sekolah.sch.id',
+          alamat: 'Jl. Pendidikan No. 1',
+          tahun_ajaran: '2026/2027',
+          username: '2026001',
+          password: 'siswa123',
+        },
+        {
+          nama: 'Nadia Putri',
+          nis: '2026002',
+          nisn: '0123456790',
+          kelas: '1B',
+          jenis_kelamin: 'P',
+          tempat_lahir: 'Cimahi',
+          tanggal_lahir: '2019-08-21',
+          agama: 'Islam',
+          no_hp: '08123456790',
+          email: 'nadia@sekolah.sch.id',
+          alamat: 'Jl. Melati No. 8',
+          tahun_ajaran: '2026/2027',
+          username: '2026002',
+          password: 'siswa123',
+        },
+      ],
+      isDone: (d) => Number(d.total_siswa || 0) > 0,
+      countLabel: (d) => `${Number(d.total_siswa || 0)} siswa`,
+    },
+    {
+      key: 'ortu',
+      step: 6,
+      title: 'Upload Data Orang Tua & Tautan Anak',
+      badge: 'Upload Terakhir',
+      why: 'Upload Orang Tua dilakukan paling akhir setelah Siswa masuk. Kolom anak_nis akan menautkan akun orang tua ke anaknya secara otomatis.',
+      requiredNote: 'Kolom wajib: minimal salah satu nama_ibu/nama_ayah, username, password (min. 6 karakter). Jika punya >1 anak, pisahkan NIS dengan titik koma (mis. 2026001;2026002).',
+      goTarget: 'ortu-import',
+      goLabel: 'Upload Orang Tua',
+      templateFilename: 'template-orang-tua.csv',
+      headers: ['nama_ibu', 'hp_ibu', 'nama_ayah', 'hp_ayah', 'username', 'password', 'email', 'alamat', 'anak_nis'],
+      previewCols: ['nama_ibu', 'hp_ibu', 'nama_ayah', 'username', 'password', 'anak_nis'],
+      sampleRows: [
+        {
+          nama_ibu: 'Ibu Rahmawati',
+          hp_ibu: '081234567890',
+          nama_ayah: 'Bapak Hendra',
+          hp_ayah: '081298765432',
+          username: 'ortu.ahmad',
+          password: 'ortu123',
+          email: '',
+          alamat: 'Jl. Pendidikan No. 1',
+          anak_nis: '2026001',
+        },
+        {
+          nama_ibu: 'Ibu Sari Dewi',
+          hp_ibu: '081311223344',
+          nama_ayah: 'Bapak Agus',
+          hp_ayah: '081355667788',
+          username: 'ortu.nadia',
+          password: 'ortu123',
+          email: '',
+          alamat: 'Jl. Melati No. 8',
+          anak_nis: '2026001;2026002',
+        },
+      ],
+      isDone: (d) => Number(d.total_orang_tua || 0) > 0,
+      countLabel: (d) => `${Number(d.total_orang_tua || 0)} orang tua`,
+    },
+  ];
+
+  function openSetupExampleModal(step, onNavigate) {
+    const wrap = document.createElement('div');
+    wrap.className = 'form-stack';
+    const cols = step.previewCols || step.headers || [];
+    const hasCsv = Boolean(step.templateFilename && step.headers);
+
+    wrap.innerHTML = `
+      <div class="alert alert-info">
+        <strong>Langkah ${step.step}: ${esc(step.title)}</strong><br />
+        ${esc(step.why)}
+      </div>
+      <div class="hint">${esc(step.requiredNote)}</div>
+      ${step.headers ? `
+        <div>
+          <div class="setup-example-label">Header Kolom CSV Lengkap</div>
+          <code class="setup-csv-headers text-mono">${esc(step.headers.join(','))}</code>
+        </div>
+      ` : ''}
+      ${step.sampleRows && step.sampleRows.length ? `
+        <div>
+          <div class="setup-example-label">Contoh Isi Data (${step.sampleRows.length} baris)</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>
+              </thead>
+              <tbody>
+                ${step.sampleRows.map((row) => `
+                  <tr>${cols.map((c) => `<td class="${['nis', 'nip', 'username', 'password', 'anak_nis', 'kode_mapel', 'tanggal_lahir'].includes(c) ? 'text-mono' : ''}">${esc(row[c] ?? '-')}</td>`).join('')}</tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="setup-ex-close">Tutup</button>
+        ${hasCsv ? '<button type="button" class="btn btn-soft" id="setup-ex-dl">Download Template CSV</button>' : ''}
+        <button type="button" class="btn btn-primary" id="setup-ex-go">${esc(step.goLabel)}</button>
+      </div>
+    `;
+
+    wrap.querySelector('#setup-ex-close').onclick = closeModal;
+    const dlBtn = wrap.querySelector('#setup-ex-dl');
+    if (dlBtn) {
+      dlBtn.onclick = () => {
+        downloadCsv(step.templateFilename, step.headers, step.sampleRows);
+        toast(`Template ${step.templateFilename} diunduh`, 'success');
+      };
+    }
+    wrap.querySelector('#setup-ex-go').onclick = () => {
+      closeModal();
+      onNavigate(step.goTarget);
+    };
+
+    openModal(`Contoh Data — Langkah ${step.step}`, wrap, { large: true });
+  }
+
+  // ====================================================================
   // DASHBOARD
   // ====================================================================
   async function renderDashboard(root) {
@@ -48,6 +299,9 @@ window.STA = window.STA || {};
     const isKeuangan = STA.state.user?.jabatan === 'keuangan';
     STA.state.pendingCount = isKeuangan ? Number(d.pembayaran_pending || 0) : 0;
     STA.updateSidebarBadges();
+
+    const completedSteps = SETUP_GUIDE_STEPS.filter((st) => st.isDone(d, s)).length;
+    const isNewSchoolSetup = completedSteps < SETUP_GUIDE_STEPS.length;
 
     root.innerHTML = `
       <div class="stats-grid">
@@ -80,6 +334,13 @@ window.STA = window.STA || {};
             </div>
             <div class="stat-value">${esc(d.total_mapel ?? 0)}</div>
           </div>
+          <div class="stat-card">
+            <div class="kpi-head">
+              <div class="stat-label">Akun Orang Tua</div>
+              ${icon('heart', 20)}
+            </div>
+            <div class="stat-value">${esc(d.total_orang_tua ?? 0)}</div>
+          </div>
         ` : `
           <div class="stat-card">
             <div class="kpi-head">
@@ -93,6 +354,43 @@ window.STA = window.STA || {};
         `}
       </div>
 
+      ${!isKeuangan ? `
+        <div class="card setup-guide-card">
+          <details class="setup-guide-details"${isNewSchoolSetup ? ' open' : ''}>
+            <summary class="setup-guide-summary">
+              <div class="setup-guide-head">
+                <span class="setup-guide-title">Panduan Setup Sekolah Baru &amp; Contoh Data CSV</span>
+                <span class="badge ${isNewSchoolSetup ? 'badge-yellow' : 'badge-green'}">${completedSteps}/${SETUP_GUIDE_STEPS.length} langkah terisi</span>
+              </div>
+              <span class="hint">Ikuti urutan upload dari langkah 1 sampai 6 agar relasi Guru → Kelas → Mapel → Siswa → Orang Tua tertaut otomatis.</span>
+            </summary>
+
+            <div class="setup-steps-list">
+              ${SETUP_GUIDE_STEPS.map((st) => {
+                const done = st.isDone(d, s);
+                return `
+                  <div class="setup-step-item${done ? ' is-done' : ''}">
+                    <div class="setup-step-num">${st.step}</div>
+                    <div class="setup-step-body">
+                      <div class="setup-step-top">
+                        <span class="setup-step-title">${esc(st.title)}</span>
+                        <span class="badge ${done ? 'badge-green' : 'badge-blue'}">${esc(done ? st.countLabel(d, s) : st.badge)}</span>
+                      </div>
+                      <p class="setup-step-desc">${esc(st.why)}</p>
+                    </div>
+                    <div class="setup-step-actions">
+                      ${st.sampleRows ? `<button type="button" class="btn btn-outline btn-sm" data-setup-example="${esc(st.key)}">Lihat Contoh</button>` : ''}
+                      ${st.templateFilename ? `<button type="button" class="btn btn-soft btn-sm" data-setup-dl="${esc(st.key)}">Template CSV</button>` : ''}
+                      <button type="button" class="btn btn-primary btn-sm" data-go="${esc(st.goTarget)}">${esc(st.goLabel)}</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </details>
+        </div>
+      ` : ''}
+
       <div class="card">
         <div class="card-header">
           <h3 class="card-title">${isKeuangan ? 'Menu Keuangan & SPP' : 'Aksi Cepat Admin'}</h3>
@@ -101,9 +399,10 @@ window.STA = window.STA || {};
           ${isKeuangan ? `
             <button class="btn btn-primary" data-go="spp">Buka Verifikasi & Tagihan SPP</button>
           ` : `
-            <button class="btn btn-primary" data-go="siswa-import">Upload CSV / Excel Siswa</button>
-            <button class="btn btn-soft" data-go="siswa">Kelola Data Siswa</button>
-            <button class="btn btn-outline" data-go="guru">Kelola Data Guru</button>
+            <button class="btn btn-primary" data-go="guru-import">1. Upload CSV Guru</button>
+            <button class="btn btn-soft" data-go="kelas">2. Kelola Kelas</button>
+            <button class="btn btn-soft" data-go="siswa-import">3. Upload CSV Siswa</button>
+            <button class="btn btn-outline" data-go="ortu-import">4. Upload CSV Orang Tua</button>
             <button class="btn btn-outline" data-go="jadwal">Atur & Generate Jadwal</button>
             <button class="btn btn-outline" data-go="sekolah">Pengaturan Sekolah</button>
           `}
@@ -127,17 +426,41 @@ window.STA = window.STA || {};
       ` : ''}
     `;
 
+    const navigateTarget = (target) => {
+      const importShortcuts = {
+        'guru-import': ['guru', 'btn-guru-import'],
+        'mapel-import': ['mapel', 'btn-mapel-import'],
+        'siswa-import': ['siswa', 'btn-siswa-import'],
+        'ortu-import': ['ortu', 'btn-ortu-import'],
+      };
+      if (importShortcuts[target]) {
+        const [routeId, btnId] = importShortcuts[target];
+        STA.navigate(routeId).then(() => {
+          const impBtn = document.getElementById(btnId);
+          if (impBtn) impBtn.click();
+        });
+      } else {
+        STA.navigate(target);
+      }
+    };
+
     root.querySelectorAll('[data-go]').forEach((btn) => {
+      btn.onclick = () => navigateTarget(btn.dataset.go);
+    });
+
+    root.querySelectorAll('[data-setup-example]').forEach((btn) => {
       btn.onclick = () => {
-        const target = btn.dataset.go;
-        if (target === 'siswa-import') {
-          STA.navigate('siswa').then(() => {
-            const impBtn = document.getElementById('btn-siswa-import');
-            if (impBtn) impBtn.click();
-          });
-        } else {
-          STA.navigate(target);
-        }
+        const st = SETUP_GUIDE_STEPS.find((x) => x.key === btn.dataset.setupExample);
+        if (st) openSetupExampleModal(st, navigateTarget);
+      };
+    });
+
+    root.querySelectorAll('[data-setup-dl]').forEach((btn) => {
+      btn.onclick = () => {
+        const st = SETUP_GUIDE_STEPS.find((x) => x.key === btn.dataset.setupDl);
+        if (!st || !st.templateFilename) return;
+        downloadCsv(st.templateFilename, st.headers, st.sampleRows);
+        toast(`Template ${st.templateFilename} diunduh`, 'success');
       };
     });
   }
