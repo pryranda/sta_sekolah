@@ -18,6 +18,50 @@ class SchoolService {
     return '$kApiHost/$val';
   }
 
+  static const String _lastSchoolIdKey = 'last_sekolah_id';
+
+  static Future<void> saveLastSchoolId(String sekolahId) async {
+    final clean = sekolahId.trim();
+    if (clean.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastSchoolIdKey, clean);
+  }
+
+  static Future<String> getLastSchoolId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getString(_lastSchoolIdKey) ?? '').trim();
+  }
+
+  static Future<Map<String, dynamic>?> getSchoolInfoById(
+    String sekolahId, {
+    String token = '',
+  }) async {
+    final id = sekolahId.trim();
+    if (id.isEmpty) return null;
+    try {
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+      };
+      final response = await http.get(
+        Uri.parse('$baseUrl/sekolah/info?sekolah_id=$id'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['success'] == true && data['data'] is Map) {
+          final schoolMap = Map<String, dynamic>.from(data['data'] as Map);
+          schoolMap['logo_url'] = normalizeLogoUrl(schoolMap['logo_url']);
+          return schoolMap;
+        }
+      }
+    } catch (e) {
+      // Fallback ditangani oleh SchoolProvider via cache.
+    }
+    return null;
+  }
+
   static Future<Map<String, dynamic>?> getSchoolInfo() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -31,22 +75,7 @@ class SchoolService {
         return null;
       }
 
-      final response = await http.get(
-        Uri.parse('$baseUrl/sekolah/info?sekolah_id=$sekolahId'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true && data['data'] is Map) {
-          final schoolMap = Map<String, dynamic>.from(data['data'] as Map);
-          schoolMap['logo_url'] = normalizeLogoUrl(schoolMap['logo_url']);
-          return schoolMap;
-        }
-      }
+      return await getSchoolInfoById(sekolahId, token: token);
     } catch (e) {
       // Fallback ditangani oleh SchoolProvider via cache.
     }

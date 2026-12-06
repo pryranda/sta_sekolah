@@ -105,6 +105,7 @@ class SchoolProvider with ChangeNotifier {
       if (schoolData != null) {
         _updateFromData(schoolData);
         await SchoolService.cacheSchoolInfo(schoolData);
+        await SchoolService.saveLastSchoolId(_idSekolah);
       } else {
         await SchoolService.clearCache();
       }
@@ -117,6 +118,29 @@ class SchoolProvider with ChangeNotifier {
     } finally {
       _isLoading = false;
       _isLoaded = true;
+      notifyListeners();
+    }
+  }
+
+  /// Muat logo & identitas sekolah terakhir yang pernah login di perangkat ini
+  /// (dipakai di layar Login agar logo upload sekolah menimpa logo default).
+  Future<void> loadLastSchoolBranding() async {
+    final lastId = await SchoolService.getLastSchoolId();
+    if (lastId.isEmpty) {
+      await reset();
+      return;
+    }
+
+    final cachedData = await SchoolService.getCachedSchoolInfo();
+    if (cachedData != null && (cachedData['id'] ?? '').toString() == lastId) {
+      _updateFromData(cachedData);
+      notifyListeners();
+    }
+
+    final fresh = await SchoolService.getSchoolInfoById(lastId);
+    if (fresh != null) {
+      _updateFromData(fresh);
+      await SchoolService.cacheSchoolInfo(fresh);
       notifyListeners();
     }
   }

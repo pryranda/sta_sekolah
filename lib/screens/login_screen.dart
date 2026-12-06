@@ -89,7 +89,7 @@ class _LoginScreenState extends State<LoginScreen>
     final hasSession = (prefs.getString('token') ?? '').isNotEmpty &&
         (prefs.getString('user') ?? '').isNotEmpty;
     if (!hasSession && mounted) {
-      await context.read<SchoolProvider>().reset();
+      await context.read<SchoolProvider>().loadLastSchoolBranding();
     }
   }
 

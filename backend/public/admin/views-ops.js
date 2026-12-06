@@ -789,7 +789,9 @@ window.STA = window.STA || {};
     `;
   }
 
-  function bindSekolahLogoControls(container, onUploaded) {
+  function bindSekolahLogoControls(container, callbacks) {
+    const onUploaded = typeof callbacks === 'function' ? callbacks : callbacks?.onUploaded;
+    const onCleared = typeof callbacks === 'object' ? callbacks?.onCleared : null;
     const fileInput = container.querySelector('#sch-logo-file');
     const urlInput = container.querySelector('#sch-logo-url');
     const preview = container.querySelector('#sch-logo-preview');
@@ -797,27 +799,35 @@ window.STA = window.STA || {};
     const clearBtn = container.querySelector('#btn-sch-clear-logo');
     const statusEl = container.querySelector('#sch-logo-status');
 
-    const syncPreview = (url) => {
+    const syncPreview = (url, customStatus) => {
       if (url) {
         preview.src = url;
         preview.classList.remove('hidden');
         clearBtn.classList.remove('hidden');
         uploadBtn.textContent = 'Ganti Logo (PNG/JPG/WEBP)';
-        if (statusEl) statusEl.textContent = 'Logo siap. Klik Simpan untuk menyimpan perubahan profil sekolah.';
+        if (statusEl) statusEl.textContent = customStatus || 'Logo siap. Klik Simpan untuk menyimpan perubahan profil sekolah.';
       } else {
         preview.removeAttribute('src');
         preview.classList.add('hidden');
         clearBtn.classList.add('hidden');
         uploadBtn.textContent = 'Unggah Logo (PNG/JPG/WEBP)';
-        if (statusEl) statusEl.textContent = 'Format PNG, JPG, atau WEBP (maks. 10 MB).';
+        if (statusEl) statusEl.textContent = customStatus || 'Format PNG, JPG, atau WEBP (maks. 10 MB).';
       }
     };
 
     uploadBtn.onclick = () => fileInput.click();
-    clearBtn.onclick = () => {
+    clearBtn.onclick = async () => {
       urlInput.value = '';
       fileInput.value = '';
       syncPreview('');
+      if (onCleared) {
+        try {
+          await onCleared();
+          syncPreview('', 'Logo dihapus. Kembali memakai logo default.');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      }
     };
 
     fileInput.onchange = async (e) => {
@@ -830,10 +840,16 @@ window.STA = window.STA || {};
         const url = up.data?.url || '';
         urlInput.value = url;
         syncPreview(url);
-        if (onUploaded) onUploaded(url);
-        toast('Logo berhasil diunggah', 'success');
+        if (onUploaded) {
+          await onUploaded(url);
+          syncPreview(url, 'Logo aktif dan langsung diterapkan menggantikan logo default.');
+        } else {
+          toast('Logo berhasil diunggah', 'success');
+        }
       } catch (err) {
         toast(err.message, 'error');
+      } finally {
+        fileInput.value = '';
       }
     };
   }
@@ -871,7 +887,18 @@ window.STA = window.STA || {};
       </div>
     `;
 
-    bindSekolahLogoControls(root);
+    bindSekolahLogoControls(root, {
+      onUploaded: async (url) => {
+        await apiFetch('/sekolah/info', { method: 'PUT', body: { logo_url: url } });
+        await STA.loadSchoolHeader();
+        toast('Logo sekolah berhasil diunggah dan langsung diterapkan', 'success');
+      },
+      onCleared: async () => {
+        await apiFetch('/sekolah/info', { method: 'PUT', body: { logo_url: '' } });
+        await STA.loadSchoolHeader();
+        toast('Logo sekolah dihapus (kembali ke logo default)', 'info');
+      },
+    });
 
     root.querySelector('#set-info-form').onsubmit = async (e) => {
       e.preventDefault();

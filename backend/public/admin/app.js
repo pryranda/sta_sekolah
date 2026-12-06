@@ -101,21 +101,127 @@ window.STA = window.STA || {};
     buildSidebar();
   };
 
-  STA.loadSchoolHeader = async function () {
-    const user = STA.state.user;
-    if (!user || user.role === 'superadmin') return;
-    if (isYayasanUser(user)) {
-      document.getElementById('sidebar-school-name').textContent = user.yayasan || 'Yayasan';
-      const logoImg = document.getElementById('sidebar-logo');
-      const fallback = document.getElementById('sidebar-logo-fallback');
-      if (user.sekolah_logo) {
-        logoImg.src = user.sekolah_logo;
-        logoImg.classList.remove('hidden');
-        fallback.classList.add('hidden');
-      } else {
+  const BRAND_KEY = 'sta_school_brand';
+  const DEFAULT_LOGIN_LOGO = 'sta-logo.png';
+  const DEFAULT_FAVICON = 'favicon.png';
+  const DEFAULT_TITLE = 'STA Sekolah — Portal Web & Absensi Wajah';
+
+  function getSavedBrand() {
+    try {
+      const raw = localStorage.getItem(BRAND_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveBrand(brand) {
+    if (!brand || !brand.sekolah_id) return;
+    try {
+      localStorage.setItem(BRAND_KEY, JSON.stringify({
+        sekolah_id: String(brand.sekolah_id),
+        nama: String(brand.nama || ''),
+        logo_url: String(brand.logo_url || ''),
+      }));
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  }
+
+  function applyFavicon(url) {
+    const fav = document.getElementById('app-favicon') || document.querySelector('link[rel="icon"]');
+    if (!fav) return;
+    fav.href = url || DEFAULT_FAVICON;
+  }
+
+  function applyBrandVisuals(brand) {
+    const logoUrl = brand && brand.logo_url ? String(brand.logo_url).trim() : '';
+    const schoolName = brand && brand.nama ? String(brand.nama).trim() : '';
+
+    const heroLogo = document.getElementById('login-hero-logo');
+    if (heroLogo) {
+      heroLogo.onerror = () => {
+        heroLogo.onerror = null;
+        heroLogo.src = DEFAULT_LOGIN_LOGO;
+      };
+      heroLogo.src = logoUrl || DEFAULT_LOGIN_LOGO;
+      heroLogo.alt = schoolName ? `Logo ${schoolName}` : 'Logo Sekolah';
+    }
+
+    const heroTitle = document.getElementById('login-hero-title');
+    if (heroTitle) {
+      heroTitle.textContent = schoolName || 'System Informasi Sekolah';
+    }
+
+    applyFavicon(logoUrl);
+    document.title = schoolName ? `${schoolName} — Portal Web & Absensi Wajah` : DEFAULT_TITLE;
+  }
+
+  function setSidebarLogo(url, altText) {
+    const logoImg = document.getElementById('sidebar-logo');
+    const fallback = document.getElementById('sidebar-logo-fallback');
+    if (!logoImg || !fallback) return;
+    if (url) {
+      logoImg.onerror = () => {
+        logoImg.onerror = null;
         logoImg.classList.add('hidden');
         fallback.classList.remove('hidden');
-      }
+      };
+      logoImg.src = url;
+      logoImg.alt = altText || 'Logo Sekolah';
+      logoImg.classList.remove('hidden');
+      fallback.classList.add('hidden');
+    } else {
+      logoImg.removeAttribute('src');
+      logoImg.classList.add('hidden');
+      fallback.classList.remove('hidden');
+    }
+  }
+
+  async function refreshLoginBrand() {
+    const params = new URLSearchParams(window.location.search);
+    const paramSchoolId = (params.get('sekolah') || params.get('sekolah_id') || '').trim();
+    const cached = getSavedBrand();
+    const targetSchoolId = paramSchoolId || cached?.sekolah_id || '';
+
+    if (cached && (!paramSchoolId || cached.sekolah_id === paramSchoolId)) {
+      applyBrandVisuals(cached);
+    } else {
+      applyBrandVisuals(null);
+    }
+
+    if (!targetSchoolId) return;
+    try {
+      const res = await apiFetch(`/sekolah/info?sekolah_id=${encodeURIComponent(targetSchoolId)}`, {
+        skipAuthRedirect: true,
+      });
+      const s = res.data;
+      if (!s) return;
+      const fresh = {
+        sekolah_id: s.id || targetSchoolId,
+        nama: s.nama || '',
+        logo_url: s.logo_url || '',
+      };
+      saveBrand(fresh);
+      applyBrandVisuals(fresh);
+    } catch {
+      // Tetap gunakan cache lokal / logo default jika server belum terjangkau
+    }
+  }
+
+  STA.loadSchoolHeader = async function () {
+    const user = STA.state.user;
+    if (!user || user.role === 'superadmin') {
+      setSidebarLogo('');
+      applyFavicon('');
+      document.title = DEFAULT_TITLE;
+      return;
+    }
+    if (isYayasanUser(user)) {
+      document.getElementById('sidebar-school-name').textContent = user.yayasan || 'Yayasan';
+      setSidebarLogo(user.sekolah_logo || '', user.yayasan || 'Logo Yayasan');
+      applyFavicon(user.sekolah_logo || '');
+      document.title = user.yayasan ? `${user.yayasan} — Portal Web` : DEFAULT_TITLE;
       return;
     }
     try {
@@ -123,16 +229,14 @@ window.STA = window.STA || {};
       const s = res.data;
       if (!s) return;
       document.getElementById('sidebar-school-name').textContent = s.nama || 'STA Sekolah';
-      const logoImg = document.getElementById('sidebar-logo');
-      const fallback = document.getElementById('sidebar-logo-fallback');
-      if (s.logo_url) {
-        logoImg.src = s.logo_url;
-        logoImg.classList.remove('hidden');
-        fallback.classList.add('hidden');
-      } else {
-        logoImg.classList.add('hidden');
-        fallback.classList.remove('hidden');
-      }
+      setSidebarLogo(s.logo_url || '', s.nama || 'Logo Sekolah');
+      const brand = {
+        sekolah_id: s.id || user.sekolah_id,
+        nama: s.nama || '',
+        logo_url: s.logo_url || '',
+      };
+      saveBrand(brand);
+      applyBrandVisuals(brand);
     } catch {
       // Abaikan jika gagal memuat info header sekolah
     }
@@ -166,6 +270,7 @@ window.STA = window.STA || {};
     document.getElementById('app-shell').classList.add('hidden');
     document.getElementById('login-view').classList.remove('hidden');
     document.getElementById('login-api-url').value = getApiUrl();
+    refreshLoginBrand();
     const errEl = document.getElementById('login-error');
     if (msg) {
       errEl.textContent = msg;
@@ -197,6 +302,7 @@ window.STA = window.STA || {};
 
     if (user.role === 'superadmin') {
       document.getElementById('sidebar-school-name').textContent = 'Multi-Sekolah';
+      STA.loadSchoolHeader();
       STA.navigate('superadmin-sekolah');
     } else if (isSelfPortalUser(user)) {
       STA.loadSchoolHeader();
