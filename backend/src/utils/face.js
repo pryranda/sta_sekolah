@@ -5,29 +5,72 @@ const { uuid, todayStr, nowTimeStr } = require('./helpers');
 const { cekRadius, ensurePegawaiAbsensiSchema } = require('./absensi');
 
 const VALID_TYPES = ['siswa', 'guru', 'admin'];
+const VALID_APPROVAL_STATUSES = ['pending', 'approved', 'rejected'];
+const PREVIEW_DATA_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_PREVIEW_DATA_LEN = 160000;
 let _faceSchemaPromise = null;
 
-/** Memastikan tabel `face_profiles` tersedia di database. */
+/** Validasi data URL pratinjau foto wajah terkompresi (opsional). */
+function sanitizePreviewData(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const val = String(raw).trim();
+  if (!val) return null;
+  if (val.length > MAX_PREVIEW_DATA_LEN || !PREVIEW_DATA_RE.test(val)) {
+    return null;
+  }
+  return val;
+}
+
+/** Memastikan tabel `face_profiles` dan kolom persetujuan tersedia di database. */
 async function ensureFaceSchema() {
   if (_faceSchemaPromise) return _faceSchemaPromise;
 
-  _faceSchemaPromise = query(`
-    CREATE TABLE IF NOT EXISTS face_profiles (
-      id           CHAR(36)     NOT NULL PRIMARY KEY,
-      sekolah_id   CHAR(36)     NOT NULL,
-      person_type  ENUM('siswa','guru','admin') NOT NULL,
-      person_id    CHAR(36)     NOT NULL,
-      descriptors  JSON         NOT NULL,
-      sample_count INT          DEFAULT 1,
-      photo_url    VARCHAR(255) DEFAULT NULL,
-      created_by   CHAR(36)     DEFAULT NULL,
-      created_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
-      updated_at   TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-      UNIQUE KEY uq_face_person (person_type, person_id),
-      KEY idx_face_sekolah (sekolah_id, person_type),
-      CONSTRAINT fk_face_sekolah FOREIGN KEY (sekolah_id) REFERENCES sekolah(id) ON DELETE CASCADE
-    ) ENGINE=InnoDB
-  `).catch((err) => {
+  _faceSchemaPromise = (async () => {
+    await query(`
+      CREATE TABLE IF NOT EXISTS face_profiles (
+        id              CHAR(36)     NOT NULL PRIMARY KEY,
+        sekolah_id      CHAR(36)     NOT NULL,
+        person_type     ENUM('siswa','guru','admin') NOT NULL,
+        person_id       CHAR(36)     NOT NULL,
+        descriptors     JSON         NOT NULL,
+        sample_count    INT          DEFAULT 1,
+        photo_url       VARCHAR(255) DEFAULT NULL,
+        preview_data    MEDIUMTEXT   DEFAULT NULL,
+        approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved',
+        approved_by     CHAR(36)     DEFAULT NULL,
+        approved_at     TIMESTAMP    NULL DEFAULT NULL,
+        reject_note     VARCHAR(255) DEFAULT NULL,
+        created_by      CHAR(36)     DEFAULT NULL,
+        created_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
+        updated_at      TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_face_person (person_type, person_id),
+        KEY idx_face_sekolah (sekolah_id, person_type),
+        CONSTRAINT fk_face_sekolah FOREIGN KEY (sekolah_id) REFERENCES sekolah(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB
+    `);
+
+    const cols = await query(`SHOW COLUMNS FROM face_profiles`);
+    const existing = new Set(cols.map((c) => c.Field));
+    const alters = [];
+    if (!existing.has('preview_data')) {
+      alters.push('ADD COLUMN preview_data MEDIUMTEXT DEFAULT NULL AFTER photo_url');
+    }
+    if (!existing.has('approval_status')) {
+      alters.push("ADD COLUMN approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved' AFTER preview_data");
+    }
+    if (!existing.has('approved_by')) {
+      alters.push('ADD COLUMN approved_by CHAR(36) DEFAULT NULL AFTER approval_status');
+    }
+    if (!existing.has('approved_at')) {
+      alters.push('ADD COLUMN approved_at TIMESTAMP NULL DEFAULT NULL AFTER approved_by');
+    }
+    if (!existing.has('reject_note')) {
+      alters.push('ADD COLUMN reject_note VARCHAR(255) DEFAULT NULL AFTER approved_at');
+    }
+    if (alters.length) {
+      await query(`ALTER TABLE face_profiles ${alters.join(', ')}`);
+    }
+  })().catch((err) => {
     _faceSchemaPromise = null;
     throw err;
   });
@@ -373,7 +416,9 @@ async function recordFaceAttendance({
 
 module.exports = {
   VALID_TYPES,
+  VALID_APPROVAL_STATUSES,
   ensureFaceSchema,
+  sanitizePreviewData,
   normalizeVector,
   validateDescriptors,
   parseStoredDescriptors,

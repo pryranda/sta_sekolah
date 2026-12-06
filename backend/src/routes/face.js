@@ -8,6 +8,7 @@ const { ensurePegawaiAbsensiSchema } = require('../utils/absensi');
 const {
   VALID_TYPES,
   ensureFaceSchema,
+  sanitizePreviewData,
   normalizeVector,
   validateDescriptors,
   parseStoredDescriptors,
@@ -39,7 +40,7 @@ router.get('/self/status', asyncHandler(async (req, res) => {
   const spec = getAttendanceTableSpec(target.person_type);
   const [profile, sekolah, todayRow] = await Promise.all([
     queryOne(
-      `SELECT id, descriptors, sample_count, updated_at
+      `SELECT id, descriptors, sample_count, approval_status, approved_at, reject_note, preview_data, updated_at
          FROM face_profiles
         WHERE person_type = ? AND person_id = ? AND sekolah_id = ?
         LIMIT 1`,
@@ -60,9 +61,15 @@ router.get('/self/status', asyncHandler(async (req, res) => {
   ]);
 
   const batas = sekolah?.jam_masuk || '07:00:00';
+  const approvalStatus = profile ? (profile.approval_status || 'approved') : null;
   return ok(res, {
     person: target,
     enrolled: Boolean(profile),
+    approved: approvalStatus === 'approved',
+    approval_status: approvalStatus,
+    approved_at: profile?.approved_at || null,
+    reject_note: profile?.reject_note || null,
+    preview_data: profile?.preview_data || null,
     sample_count: profile ? toNum(profile.sample_count) : 0,
     descriptors: profile ? parseStoredDescriptors(profile.descriptors) : [],
     enrolled_at: profile?.updated_at || null,
@@ -87,6 +94,12 @@ router.post('/self/enroll', asyncHandler(async (req, res) => {
     return fail(res, err.message, 400);
   }
 
+  const previewData = sanitizePreviewData(req.body?.preview_data);
+  const needsApproval = target.person_type === 'siswa';
+  const approvalStatus = needsApproval ? 'pending' : 'approved';
+  const approvedBy = needsApproval ? null : req.user.id;
+  const approvedAt = needsApproval ? null : new Date();
+
   const existing = await queryOne(
     `SELECT id FROM face_profiles WHERE person_type = ? AND person_id = ? LIMIT 1`,
     [target.person_type, target.person_id]
@@ -96,25 +109,32 @@ router.post('/self/enroll', asyncHandler(async (req, res) => {
   if (existing) {
     await query(
       `UPDATE face_profiles
-          SET descriptors = ?, sample_count = ?, created_by = ?
+          SET descriptors = ?, sample_count = ?, preview_data = COALESCE(?, preview_data),
+              approval_status = ?, approved_by = ?, approved_at = ?, reject_note = NULL,
+              created_by = ?
         WHERE id = ?`,
-      [jsonText, descriptors.length, req.user.id, existing.id]
+      [jsonText, descriptors.length, previewData, approvalStatus, approvedBy, approvedAt, req.user.id, existing.id]
     );
   } else {
     await query(
       `INSERT INTO face_profiles
-         (id, sekolah_id, person_type, person_id, descriptors, sample_count, created_by)
-       VALUES (?,?,?,?,?,?,?)`,
+         (id, sekolah_id, person_type, person_id, descriptors, sample_count, preview_data,
+          approval_status, approved_by, approved_at, reject_note, created_by)
+       VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?)`,
       [uuid(), target.sekolah_id, target.person_type, target.person_id,
-       jsonText, descriptors.length, req.user.id]
+       jsonText, descriptors.length, previewData, approvalStatus, approvedBy, approvedAt, req.user.id]
     );
   }
 
   return ok(res, {
     enrolled: true,
+    approved: !needsApproval,
+    approval_status: approvalStatus,
     sample_count: descriptors.length,
     person: target,
-  }, `Wajah ${target.nama} berhasil didaftarkan (${descriptors.length} sampel)`);
+  }, needsApproval
+    ? `Foto wajah ${target.nama} berhasil dikirim (${descriptors.length} sampel) dan menunggu persetujuan Admin Sekolah sebelum dapat digunakan untuk absen.`
+    : `Wajah ${target.nama} berhasil didaftarkan (${descriptors.length} sampel)`);
 }));
 
 router.post('/self/attendance', asyncHandler(async (req, res) => {
@@ -132,13 +152,19 @@ router.post('/self/attendance', asyncHandler(async (req, res) => {
   }
 
   const profile = await queryOne(
-    `SELECT descriptors FROM face_profiles
+    `SELECT descriptors, approval_status, reject_note FROM face_profiles
       WHERE person_type = ? AND person_id = ? AND sekolah_id = ?
       LIMIT 1`,
     [target.person_type, target.person_id, target.sekolah_id]
   );
   if (!profile) {
     return fail(res, 'Wajah Anda belum terdaftar. Silakan rekam wajah terlebih dahulu.', 400);
+  }
+  if (profile.approval_status === 'pending') {
+    return fail(res, 'Foto wajah Anda masih menunggu persetujuan Admin Sekolah sebelum dapat digunakan untuk absen.', 403);
+  }
+  if (profile.approval_status === 'rejected') {
+    return fail(res, 'Foto wajah Anda ditolak oleh Admin Sekolah. Silakan unggah/rekam ulang foto wajah yang jelas.', 403);
   }
 
   const saved = parseStoredDescriptors(profile.descriptors);
@@ -227,7 +253,7 @@ router.get('/admin/roster', ...onlySchoolAdmin, asyncHandler(async (req, res) =>
       [tanggal, sekolahId]
     ),
     query(
-      `SELECT person_type, person_id, sample_count, updated_at
+      `SELECT person_type, person_id, sample_count, approval_status, approved_at, reject_note, preview_data, updated_at
          FROM face_profiles
         WHERE sekolah_id = ?`,
       [sekolahId]
@@ -237,6 +263,7 @@ router.get('/admin/roster', ...onlySchoolAdmin, asyncHandler(async (req, res) =>
   const faceMap = new Map(faceRows.map((f) => [`${f.person_type}:${f.person_id}`, f]));
   const mapRow = (type, r) => {
     const fp = faceMap.get(`${type}:${r.id}`);
+    const approvalStatus = fp ? (fp.approval_status || 'approved') : null;
     return {
       person_type: type,
       person_id: r.id,
@@ -244,6 +271,10 @@ router.get('/admin/roster', ...onlySchoolAdmin, asyncHandler(async (req, res) =>
       kode: r.kode || '',
       sublabel: r.sublabel || '',
       has_face: Boolean(fp),
+      approval_status: approvalStatus,
+      approved_at: fp?.approved_at || null,
+      reject_note: fp?.reject_note || null,
+      preview_data: fp?.preview_data || null,
       sample_count: fp ? toNum(fp.sample_count) : 0,
       face_updated_at: fp?.updated_at || null,
       jam_masuk: r.jam_masuk || null,
@@ -258,9 +289,17 @@ router.get('/admin/roster', ...onlySchoolAdmin, asyncHandler(async (req, res) =>
     ...adminRows.map((r) => mapRow('admin', r)),
   ];
 
+  // Prioritaskan pengajuan pending di baris paling atas agar mudah dilihat Admin Sekolah
+  list.sort((a, b) => {
+    const rank = (x) => (x.approval_status === 'pending' ? 0 : (x.approval_status === 'rejected' ? 1 : 2));
+    return rank(a) - rank(b);
+  });
+
   return ok(res, list, 'Daftar wajah peserta berhasil dimuat', {
     total: list.length,
-    enrolled: list.filter((x) => x.has_face).length,
+    enrolled: list.filter((x) => x.approval_status === 'approved').length,
+    pending: list.filter((x) => x.approval_status === 'pending').length,
+    rejected: list.filter((x) => x.approval_status === 'rejected').length,
   });
 }));
 
@@ -285,6 +324,7 @@ router.post('/admin/enroll', ...onlySchoolAdmin, asyncHandler(async (req, res) =
     return fail(res, err.message, 400);
   }
 
+  const previewData = sanitizePreviewData(b.preview_data);
   const existing = await queryOne(
     `SELECT id FROM face_profiles WHERE person_type = ? AND person_id = ? LIMIT 1`,
     [personType, personId]
@@ -294,16 +334,19 @@ router.post('/admin/enroll', ...onlySchoolAdmin, asyncHandler(async (req, res) =
   if (existing) {
     await query(
       `UPDATE face_profiles
-          SET descriptors = ?, sample_count = ?, created_by = ?
+          SET descriptors = ?, sample_count = ?, preview_data = COALESCE(?, preview_data),
+              approval_status = 'approved', approved_by = ?, approved_at = NOW(), reject_note = NULL,
+              created_by = ?
         WHERE id = ?`,
-      [jsonText, descriptors.length, req.user.id, existing.id]
+      [jsonText, descriptors.length, previewData, req.user.id, req.user.id, existing.id]
     );
   } else {
     await query(
       `INSERT INTO face_profiles
-         (id, sekolah_id, person_type, person_id, descriptors, sample_count, created_by)
-       VALUES (?,?,?,?,?,?,?)`,
-      [uuid(), req.user.sekolah_id, personType, personId, jsonText, descriptors.length, req.user.id]
+         (id, sekolah_id, person_type, person_id, descriptors, sample_count, preview_data,
+          approval_status, approved_by, approved_at, reject_note, created_by)
+       VALUES (?,?,?,?,?,?,?,'approved',?,NOW(),NULL,?)`,
+      [uuid(), req.user.sekolah_id, personType, personId, jsonText, descriptors.length, previewData, req.user.id, req.user.id]
     );
   }
 
@@ -311,8 +354,58 @@ router.post('/admin/enroll', ...onlySchoolAdmin, asyncHandler(async (req, res) =
     person_type: personType,
     person_id: personId,
     nama: person.nama,
+    approval_status: 'approved',
     sample_count: descriptors.length,
-  }, `Data wajah ${person.nama} berhasil disimpan (${descriptors.length} sampel)`);
+  }, `Data wajah ${person.nama} berhasil disimpan & disetujui (${descriptors.length} sampel)`);
+}));
+
+router.post('/admin/enroll/:personType/:personId/review', ...onlySchoolAdmin, asyncHandler(async (req, res) => {
+  await ensureFaceSchema();
+  const { personType, personId } = req.params;
+  if (!VALID_TYPES.includes(personType)) {
+    return fail(res, 'person_type tidak valid', 400);
+  }
+
+  const action = String(req.body?.action || '').trim().toLowerCase();
+  if (!['approve', 'approved', 'reject', 'rejected'].includes(action)) {
+    return fail(res, "Action harus 'approve' atau 'reject'", 400);
+  }
+  const isApprove = action.startsWith('approve');
+
+  const person = await resolvePerson(req.user.sekolah_id, personType, personId);
+  if (!person) {
+    return fail(res, 'Data peserta tidak ditemukan di sekolah Anda', 404);
+  }
+
+  const row = await queryOne(
+    `SELECT id FROM face_profiles
+      WHERE sekolah_id = ? AND person_type = ? AND person_id = ?
+      LIMIT 1`,
+    [req.user.sekolah_id, personType, personId]
+  );
+  if (!row) return fail(res, 'Data sampel wajah peserta belum ditemukan', 404);
+
+  const note = isApprove
+    ? null
+    : (String(req.body?.note || '').trim().slice(0, 250) || 'Foto wajah belum sesuai, silakan rekam ulang dengan wajah terlihat jelas.');
+  const nextStatus = isApprove ? 'approved' : 'rejected';
+
+  await query(
+    `UPDATE face_profiles
+        SET approval_status = ?, approved_by = ?, approved_at = NOW(), reject_note = ?
+      WHERE id = ?`,
+    [nextStatus, req.user.id, note, row.id]
+  );
+
+  return ok(res, {
+    person_type: personType,
+    person_id: personId,
+    nama: person.nama,
+    approval_status: nextStatus,
+    reject_note: note,
+  }, isApprove
+    ? `Foto wajah ${person.nama} disetujui dan siap digunakan untuk absensi`
+    : `Foto wajah ${person.nama} ditolak`);
 }));
 
 router.delete('/admin/enroll/:personType/:personId', ...onlySchoolAdmin, asyncHandler(async (req, res) => {
@@ -364,6 +457,7 @@ router.get('/admin/descriptors', ...onlySchoolAdmin, asyncHandler(async (req, re
        LEFT JOIN guru  g ON fp.person_type = 'guru'  AND g.id = fp.person_id AND g.status = 'aktif'
        LEFT JOIN users u ON fp.person_type = 'admin' AND u.id = fp.person_id AND u.is_active = 1
       WHERE fp.sekolah_id = ? ${whereType}
+        AND fp.approval_status = 'approved'
         AND (
           (fp.person_type = 'siswa' AND s.id IS NOT NULL) OR
           (fp.person_type = 'guru'  AND g.id IS NOT NULL) OR
@@ -405,12 +499,18 @@ router.post('/admin/attendance', ...onlySchoolAdmin, asyncHandler(async (req, re
   if (!person) return fail(res, 'Peserta tidak ditemukan di sekolah Anda', 404);
 
   const profile = await queryOne(
-    `SELECT descriptors FROM face_profiles
+    `SELECT descriptors, approval_status, reject_note FROM face_profiles
       WHERE sekolah_id = ? AND person_type = ? AND person_id = ?
       LIMIT 1`,
     [req.user.sekolah_id, personType, personId]
   );
   if (!profile) return fail(res, `Wajah ${person.nama} belum terdaftar`, 404);
+  if (profile.approval_status === 'pending') {
+    return fail(res, `Foto wajah ${person.nama} masih menunggu persetujuan Admin Sekolah`, 403);
+  }
+  if (profile.approval_status === 'rejected') {
+    return fail(res, `Foto wajah ${person.nama} ditolak oleh Admin Sekolah`, 403);
+  }
 
   const saved = parseStoredDescriptors(profile.descriptors);
   const minSimParam = Number(b.min_similarity);

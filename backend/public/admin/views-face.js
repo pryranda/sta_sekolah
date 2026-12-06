@@ -160,6 +160,162 @@ window.STA = window.STA || {};
     return { ok: true, reason: 'ok', boxLabel: '', hint: '' };
   }
 
+  /** Buat data URL JPEG kecil (~15-25 KB) dari video/gambar untuk pratinjau foto sampel wajah. */
+  function drawFaceThumbDataUrl(sourceEl, srcW, srcH, box) {
+    if (!sourceEl || !srcW || !srcH) return null;
+    const size = 220;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+
+    let sx = 0;
+    let sy = 0;
+    let sw = srcW;
+    let sh = srcH;
+    if (box && box.width > 0 && box.height > 0) {
+      const side = Math.max(box.width, box.height) * 1.9;
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const clampedSide = Math.min(side, srcW, srcH);
+      sx = Math.max(0, Math.min(srcW - clampedSide, cx - clampedSide / 2));
+      sy = Math.max(0, Math.min(srcH - clampedSide, cy - clampedSide / 2));
+      sw = clampedSide;
+      sh = clampedSide;
+    } else {
+      const clampedSide = Math.min(srcW, srcH);
+      sx = (srcW - clampedSide) / 2;
+      sy = (srcH - clampedSide) / 2;
+      sw = clampedSide;
+      sh = clampedSide;
+    }
+
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, size, size);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+
+  function captureVideoPreviewDataUrl(videoEl, box) {
+    try {
+      const w = videoEl?.videoWidth || 0;
+      const h = videoEl?.videoHeight || 0;
+      if (!w || !h) return null;
+      return drawFaceThumbDataUrl(videoEl, w, h, box);
+    } catch {
+      return null;
+    }
+  }
+
+  function captureFilePreviewDataUrl(file, box) {
+    return new Promise((resolve) => {
+      if (!file) return resolve(null);
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          resolve(drawFaceThumbDataUrl(img, img.naturalWidth, img.naturalHeight, box));
+        } catch {
+          resolve(null);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
+      img.src = url;
+    });
+  }
+
+  function faceStatusBadgeHtml(status, sampleCount) {
+    if (status === 'pending') {
+      return `<span class="badge badge-yellow">Menunggu Persetujuan (${esc(sampleCount || 1)} sampel)</span>`;
+    }
+    if (status === 'rejected') {
+      return '<span class="badge badge-red">Ditolak Admin</span>';
+    }
+    if (status === 'approved') {
+      return `<span class="badge badge-green">Disetujui (${esc(sampleCount || 1)} sampel)</span>`;
+    }
+    return '<span class="badge badge-gray">Belum Terdaftar</span>';
+  }
+
+  function openFacePhotoModal({
+    nama,
+    sublabel,
+    kode,
+    previewData,
+    approvalStatus,
+    sampleCount,
+    rejectNote,
+    canReview = false,
+    onReview = null,
+  }) {
+    const wrap = document.createElement('div');
+    wrap.className = 'form-stack';
+    wrap.innerHTML = `
+      <div class="face-preview-modal-wrap">
+        ${previewData
+          ? `<img class="face-preview-modal-img" src="${esc(previewData)}" alt="Foto wajah ${esc(nama)}" />`
+          : `<div class="face-preview-modal-empty">${icon('user', 40)}<span>Pratinjau foto belum tersimpan (rekam ulang untuk menyimpan foto).</span></div>`}
+      </div>
+      <div class="face-preview-modal-meta">
+        <div><strong>${esc(nama || '-')}</strong>${kode ? ` <span class="hint text-mono">(${esc(kode)})</span>` : ''}</div>
+        ${sublabel ? `<div class="hint">${esc(sublabel)}</div>` : ''}
+        <div class="mt-xs">${faceStatusBadgeHtml(approvalStatus, sampleCount)}</div>
+        ${approvalStatus === 'rejected' && rejectNote ? `<div class="alert alert-error mt-sm">${esc(rejectNote)}</div>` : ''}
+      </div>
+      ${canReview && approvalStatus === 'pending' ? `
+        <div class="form-group">
+          <label for="face-review-note">Catatan Penolakan (opsional jika ditolak)</label>
+          <input id="face-review-note" type="text" maxlength="200" placeholder="Contoh: Foto buram / bukan foto siswa bersangkutan" />
+        </div>
+      ` : ''}
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="fp-close">Tutup</button>
+        ${canReview && approvalStatus === 'pending' ? `
+          <button type="button" class="btn btn-danger-soft" id="fp-reject">Tolak Foto</button>
+          <button type="button" class="btn btn-primary" id="fp-approve">Setujui Foto</button>
+        ` : ''}
+      </div>
+    `;
+
+    wrap.querySelector('#fp-close').onclick = closeModal;
+    const approveBtn = wrap.querySelector('#fp-approve');
+    const rejectBtn = wrap.querySelector('#fp-reject');
+    if (approveBtn && onReview) {
+      approveBtn.onclick = async () => {
+        approveBtn.disabled = true;
+        if (rejectBtn) rejectBtn.disabled = true;
+        try {
+          await onReview('approve', '');
+          closeModal();
+        } catch (err) {
+          toast(err.message, 'error');
+          approveBtn.disabled = false;
+          if (rejectBtn) rejectBtn.disabled = false;
+        }
+      };
+    }
+    if (rejectBtn && onReview) {
+      rejectBtn.onclick = async () => {
+        const note = wrap.querySelector('#face-review-note')?.value.trim() || '';
+        rejectBtn.disabled = true;
+        if (approveBtn) approveBtn.disabled = true;
+        try {
+          await onReview('reject', note);
+          closeModal();
+        } catch (err) {
+          toast(err.message, 'error');
+          rejectBtn.disabled = false;
+          if (approveBtn) approveBtn.disabled = false;
+        }
+      };
+    }
+
+    openModal(`Foto Sampel Wajah — ${nama || 'Peserta'}`, wrap);
+  }
+
   async function renderFaceAbsensi(root) {
     let activeTab = 'kiosk';
     let stopScanner = () => {};
@@ -185,12 +341,28 @@ window.STA = window.STA || {};
         ` : ''}
         <div class="tabs mb-0">
           <button class="tab-btn active" data-face-tab="kiosk">Kiosk Scanner</button>
-          <button class="tab-btn" data-face-tab="enroll">Pendaftaran Wajah</button>
+          <button class="tab-btn" data-face-tab="enroll">Pendaftaran Wajah <span id="face-pending-tab-badge" class="badge badge-yellow ml-xs hidden">0</span></button>
           <button class="tab-btn" data-face-tab="logs">Log Kehadiran Hari Ini</button>
         </div>
       </div>
       <div id="face-tab-body" class="mt-md"></div>
     `;
+
+    function updatePendingTabBadge(count) {
+      const el = root.querySelector('#face-pending-tab-badge');
+      if (!el) return;
+      const n = Number(count || 0);
+      if (n > 0) {
+        el.textContent = `${n} menunggu`;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    apiFetch('/face/admin/roster')
+      .then((r) => updatePendingTabBadge(r.meta?.pending || 0))
+      .catch(() => {});
 
     function setTab(tab) {
       stopScanner();
@@ -908,13 +1080,24 @@ window.STA = window.STA || {};
 
       const res = await apiFetch('/face/admin/roster');
       const roster = res.data || [];
+      const pendingCount = Number(res.meta?.pending || 0);
+      updatePendingTabBadge(pendingCount);
 
       box.innerHTML = `
+        ${pendingCount > 0 ? `
+          <div class="alert alert-warning face-pending-banner">
+            <div>
+              <strong>${pendingCount} foto wajah siswa menunggu persetujuan Admin Sekolah.</strong>
+              <div class="hint">Siswa baru dapat melakukan absen di Mesin Wajah setelah foto pembandingnya disetujui.</div>
+            </div>
+            <button type="button" id="en-filter-pending" class="btn btn-primary btn-sm">Tampilkan Menunggu Persetujuan</button>
+          </div>
+        ` : ''}
         <div class="card">
           <div class="toolbar">
             <div>
-              <h3 class="card-title">Daftar Wajah Peserta (${res.meta?.enrolled ?? 0} / ${roster.length} terdaftar)</h3>
-              <div class="hint">Rekam 1–3 sampel wajah lewat kamera atau unggah foto agar dikenali Kiosk dan Portal Mandiri.</div>
+              <h3 class="card-title">Daftar Wajah Peserta (${res.meta?.enrolled ?? 0} / ${roster.length} aktif)</h3>
+              <div class="hint">Tinjau &amp; setujui foto sampel siswa atau rekam langsung 1–3 sampel wajah lewat kamera / unggah foto.</div>
             </div>
             <div class="toolbar-filters">
               <select id="en-type">
@@ -925,7 +1108,9 @@ window.STA = window.STA || {};
               </select>
               <select id="en-status">
                 <option value="">Semua Status Wajah</option>
-                <option value="yes">Sudah Terdaftar</option>
+                <option value="pending">Menunggu Persetujuan</option>
+                <option value="approved">Disetujui / Aktif</option>
+                <option value="rejected">Ditolak</option>
                 <option value="no">Belum Terdaftar</option>
               </select>
               <input id="en-search" type="text" class="input-search" placeholder="Cari nama, NIS/NIP, kelas..." />
@@ -933,18 +1118,57 @@ window.STA = window.STA || {};
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Nama</th><th>Peran &amp; Kelas</th><th>Status Wajah</th><th>Absensi Hari Ini</th><th>Aksi</th></tr></thead>
+              <thead><tr><th>Nama</th><th>Peran &amp; Kelas</th><th>Foto &amp; Status Wajah</th><th>Absensi Hari Ini</th><th>Aksi</th></tr></thead>
               <tbody id="en-tbody"></tbody>
             </table>
           </div>
         </div>
       `;
 
+      async function reviewPersonFace(person, action, note = '') {
+        const resp = await apiFetch(`/face/admin/enroll/${person.person_type}/${person.person_id}/review`, {
+          method: 'POST',
+          body: { action, note },
+        });
+        toast(resp.message || (action === 'approve' ? 'Foto wajah disetujui' : 'Foto wajah ditolak'), action === 'approve' ? 'success' : 'info');
+        await renderEnrollTab(box);
+      }
+
+      function openRejectModal(person) {
+        const wrap = document.createElement('form');
+        wrap.className = 'form-stack';
+        wrap.innerHTML = `
+          <div class="hint">Tolak foto wajah milik <strong>${esc(person.nama)}</strong>? Siswa akan diminta mengunggah/merekam ulang foto wajahnya.</div>
+          <div class="form-group">
+            <label for="reject-face-note">Alasan Penolakan (opsional)</label>
+            <input id="reject-face-note" name="note" type="text" maxlength="200" placeholder="Contoh: Foto kurang jelas / wajah tertutup" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="rf-cancel">Batal</button>
+            <button type="submit" class="btn btn-danger">Tolak Foto</button>
+          </div>
+        `;
+        wrap.querySelector('#rf-cancel').onclick = closeModal;
+        wrap.onsubmit = async (e) => {
+          e.preventDefault();
+          const note = wrap.querySelector('#reject-face-note').value.trim();
+          try {
+            await reviewPersonFace(person, 'reject', note);
+            closeModal();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        };
+        openModal(`Tolak Foto Wajah — ${person.nama}`, wrap);
+      }
+
       function drawRows() {
         const q = searchQ.trim().toLowerCase();
         const filtered = roster.filter((r) => {
           if (typeFilter && r.person_type !== typeFilter) return false;
-          if (faceFilter === 'yes' && !r.has_face) return false;
+          if (faceFilter === 'pending' && r.approval_status !== 'pending') return false;
+          if (faceFilter === 'approved' && r.approval_status !== 'approved') return false;
+          if (faceFilter === 'rejected' && r.approval_status !== 'rejected') return false;
           if (faceFilter === 'no' && r.has_face) return false;
           if (!q) return true;
           return [r.nama, r.kode, r.sublabel].some((v) => String(v || '').toLowerCase().includes(q));
@@ -955,19 +1179,75 @@ window.STA = window.STA || {};
           <tr>
             <td><strong>${esc(r.nama)}</strong><div class="hint text-mono">${esc(r.kode || '-')}</div></td>
             <td>${personTypeBadge(r.person_type)}<span class="ml-xs">${esc(r.sublabel || '')}</span></td>
-            <td>${r.has_face
-              ? `<span class="badge badge-green">Terdaftar (${esc(r.sample_count)} sampel)</span>`
-              : '<span class="badge badge-gray">Belum Terdaftar</span>'}</td>
+            <td>
+              <div class="face-status-cell">
+                ${r.preview_data ? `
+                  <button type="button" class="face-sample-thumb-btn" data-en-preview="${esc(r.person_type)}:${esc(r.person_id)}" title="Lihat foto sampel wajah">
+                    <img class="face-sample-thumb" src="${esc(r.preview_data)}" alt="Foto ${esc(r.nama)}" />
+                  </button>
+                ` : ''}
+                <div>
+                  ${faceStatusBadgeHtml(r.approval_status, r.sample_count)}
+                  ${r.approval_status === 'rejected' && r.reject_note ? `<div class="hint mt-xs">${esc(r.reject_note)}</div>` : ''}
+                </div>
+              </div>
+            </td>
             <td>${r.jam_masuk ? `<span class="text-mono">${esc(formatTime(r.jam_masuk))}${r.jam_pulang ? ` – ${esc(formatTime(r.jam_pulang))}` : ''}</span>` : '<span class="hint">Belum absen</span>'}</td>
             <td>
               <div class="row-actions">
-                <button class="btn btn-primary btn-sm" data-en-cam="${esc(r.person_type)}:${esc(r.person_id)}">${r.has_face ? 'Perbarui (Kamera)' : 'Rekam (Kamera)'}</button>
+                ${r.approval_status === 'pending' ? `
+                  <button class="btn btn-primary btn-sm" data-en-approve="${esc(r.person_type)}:${esc(r.person_id)}">Setujui</button>
+                  <button class="btn btn-danger-soft btn-sm" data-en-reject="${esc(r.person_type)}:${esc(r.person_id)}">Tolak</button>
+                ` : ''}
+                <button class="btn ${r.approval_status === 'pending' ? 'btn-outline' : 'btn-primary'} btn-sm" data-en-cam="${esc(r.person_type)}:${esc(r.person_id)}">${r.has_face ? 'Perbarui (Kamera)' : 'Rekam (Kamera)'}</button>
                 <button class="btn btn-outline btn-sm" data-en-upload="${esc(r.person_type)}:${esc(r.person_id)}">Unggah Foto</button>
                 ${r.has_face ? `<button class="btn btn-danger-soft btn-sm" data-en-del="${esc(r.person_type)}:${esc(r.person_id)}">Hapus</button>` : ''}
               </div>
             </td>
           </tr>
         `).join('') : '<tr><td colspan="5" class="empty-state">Tidak ada peserta yang cocok.</td></tr>';
+
+        tbody.querySelectorAll('[data-en-preview]').forEach((b) => {
+          b.onclick = () => {
+            const [t, id] = b.dataset.enPreview.split(':');
+            const person = roster.find((x) => x.person_type === t && x.person_id === id);
+            if (!person) return;
+            openFacePhotoModal({
+              nama: person.nama,
+              sublabel: formatSublabel(person.person_type, person.sublabel),
+              kode: person.kode,
+              previewData: person.preview_data,
+              approvalStatus: person.approval_status,
+              sampleCount: person.sample_count,
+              rejectNote: person.reject_note,
+              canReview: true,
+              onReview: (action, note) => reviewPersonFace(person, action, note),
+            });
+          };
+        });
+
+        tbody.querySelectorAll('[data-en-approve]').forEach((b) => {
+          b.onclick = async () => {
+            const [t, id] = b.dataset.enApprove.split(':');
+            const person = roster.find((x) => x.person_type === t && x.person_id === id);
+            if (!person) return;
+            b.disabled = true;
+            try {
+              await reviewPersonFace(person, 'approve', '');
+            } catch (err) {
+              toast(err.message, 'error');
+              b.disabled = false;
+            }
+          };
+        });
+
+        tbody.querySelectorAll('[data-en-reject]').forEach((b) => {
+          b.onclick = () => {
+            const [t, id] = b.dataset.enReject.split(':');
+            const person = roster.find((x) => x.person_type === t && x.person_id === id);
+            if (person) openRejectModal(person);
+          };
+        });
 
         tbody.querySelectorAll('[data-en-cam]').forEach((b) => {
           b.onclick = () => {
@@ -992,13 +1272,22 @@ window.STA = window.STA || {};
               try {
                 toast('Mendeteksi wajah dari foto...', 'info');
                 const vectors = [];
+                let previewData = null;
                 for (const f of files) {
-                  const res = await STA.face.detectDescriptorFromFile(f);
-                  vectors.push(res.descriptor);
+                  const detRes = await STA.face.detectDescriptorFromFile(f);
+                  vectors.push(detRes.descriptor);
+                  if (!previewData) {
+                    previewData = await captureFilePreviewDataUrl(f, detRes.box);
+                  }
                 }
                 const saved = await apiFetch('/face/admin/enroll', {
                   method: 'POST',
-                  body: { person_type: person.person_type, person_id: person.person_id, descriptors: vectors },
+                  body: {
+                    person_type: person.person_type,
+                    person_id: person.person_id,
+                    descriptors: vectors,
+                    preview_data: previewData,
+                  },
                 });
                 toast(saved.message || 'Wajah berhasil didaftarkan', 'success');
                 renderEnrollTab(box);
@@ -1026,9 +1315,17 @@ window.STA = window.STA || {};
         });
       }
 
+      box.querySelector('#en-filter-pending')?.addEventListener('click', () => {
+        faceFilter = 'pending';
+        const sel = box.querySelector('#en-status');
+        if (sel) sel.value = 'pending';
+        drawRows();
+      });
+
       function openEnrollModal(person) {
         const GUIDE_IDLE_HINT = 'Posisikan wajah lurus di dalam bingkai';
         const samples = [];
+        let capturedPreview = null;
         let guidePulseTimer = null;
         const wrap = document.createElement('div');
         wrap.className = 'form-stack';
@@ -1097,6 +1394,9 @@ window.STA = window.STA || {};
             }
             STA.face.drawDetectionBox(cvs, vid, det, { label: `Sampel ${samples.length + 1} OK`, color: '#16a34a' });
             samples.push(det.descriptor);
+            if (!capturedPreview) {
+              capturedPreview = captureVideoPreviewDataUrl(vid, det.box);
+            }
             STA.face.playChime(true);
             if (guidePulseTimer) clearTimeout(guidePulseTimer);
             setFaceGuideState(guideEl, 'matched', `Sampel ${samples.length}/3 terekam`);
@@ -1118,7 +1418,12 @@ window.STA = window.STA || {};
           try {
             const saved = await apiFetch('/face/admin/enroll', {
               method: 'POST',
-              body: { person_type: person.person_type, person_id: person.person_id, descriptors: samples },
+              body: {
+                person_type: person.person_type,
+                person_id: person.person_id,
+                descriptors: samples,
+                preview_data: capturedPreview,
+              },
             });
             if (guidePulseTimer) {
               clearTimeout(guidePulseTimer);
@@ -1204,6 +1509,7 @@ window.STA = window.STA || {};
     let timerId = null;
     let reEnrollMode = false;
     let enrollSamples = [];
+    let enrollPreviewData = null;
 
     function stopCam() {
       running = false;
@@ -1232,11 +1538,44 @@ window.STA = window.STA || {};
       const sekolah = d.sekolah || {};
       const today = d.today || null;
       const enrolled = Boolean(d.enrolled);
+      const approvalStatus = d.approval_status || (enrolled ? 'approved' : null);
+      const isPending = enrolled && approvalStatus === 'pending';
+      const isRejected = enrolled && approvalStatus === 'rejected';
+      const isApproved = enrolled && approvalStatus === 'approved';
+      const previewData = d.preview_data || '';
+      const rejectNote = d.reject_note || '';
       const showEnroll = !enrolled || reEnrollMode;
 
       const checkedIn = Boolean(today && today.jam_masuk);
       const checkedOut = Boolean(today && today.jam_pulang);
       const canViewHistory = ['siswa', 'guru'].includes(STA.state.user?.role);
+
+      let statusCardValue = 'Belum Terdaftar';
+      let statusCardHint = 'Rekam foto wajah terlebih dahulu';
+      let statusValueClass = '';
+      if (isPending) {
+        statusCardValue = 'Menunggu Persetujuan';
+        statusCardHint = 'Menunggu persetujuan Admin Sekolah sebelum bisa absen';
+        statusValueClass = ' text-warning';
+      } else if (isRejected) {
+        statusCardValue = 'Ditolak Admin';
+        statusCardHint = 'Rekam ulang foto wajah yang jelas';
+        statusValueClass = ' text-danger';
+      } else if (isApproved) {
+        statusCardValue = `Disetujui (${esc(d.sample_count)} sampel)`;
+        statusCardHint = 'Siap dikenali mesin absensi';
+        statusValueClass = ' text-success';
+      }
+
+      const enrolledToneClass = isPending ? ' is-pending' : (isRejected ? ' is-rejected' : '');
+      const enrolledTitle = isPending
+        ? 'Foto Wajah Menunggu Persetujuan Admin'
+        : (isRejected ? 'Foto Wajah Ditolak oleh Admin Sekolah' : 'Foto Wajah Disetujui & Aktif');
+      const enrolledDesc = isPending
+        ? 'Foto wajah pembanding Anda telah dikirim. Anda baru dapat melakukan absensi di <strong>Mesin Absen Wajah Sekolah</strong> setelah disetujui oleh <strong>Admin Sekolah</strong>.'
+        : (isRejected
+            ? `Pengajuan foto wajah Anda ditolak.${rejectNote ? ` Catatan Admin: <strong>${esc(rejectNote)}</strong>` : ''} Silakan rekam atau unggah ulang foto wajah yang jelas.`
+            : 'Data wajah pembanding Anda telah disetujui dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong>.');
 
       root.innerHTML = `
         <div class="stats-grid">
@@ -1259,8 +1598,8 @@ window.STA = window.STA || {};
           </div>
           <div class="stat-card">
             <div class="kpi-head"><div class="stat-label">Status Foto Pembanding</div>${icon('scan', 20)}</div>
-            <div class="stat-value-md">${enrolled ? `Terdaftar (${esc(d.sample_count)} sampel)` : 'Belum Terdaftar'}</div>
-            <div class="hint">${enrolled ? 'Siap dikenali mesin absensi' : 'Rekam foto wajah terlebih dahulu'}</div>
+            <div class="stat-value-md${statusValueClass}">${statusCardValue}</div>
+            <div class="hint">${statusCardHint}</div>
           </div>
         </div>
 
@@ -1277,23 +1616,29 @@ window.STA = window.STA || {};
               <div class="toolbar mb-md">
                 <div>
                   <h3 class="card-title">Foto Wajah Pembanding</h3>
-                  <div class="hint">Data wajah pembanding digunakan oleh Mesin Absen Wajah sekolah saat Anda absen harian.</div>
+                  <div class="hint">Foto sampel pembanding Anda yang digunakan oleh Mesin Absen Wajah sekolah.</div>
                 </div>
               </div>
 
-              <div class="self-enrolled-box">
-                <div class="self-enrolled-icon">${icon('check', 24)}</div>
+              <div class="self-enrolled-box${enrolledToneClass}">
+                ${previewData ? `
+                  <button type="button" id="self-view-photo" class="self-face-photo-btn" title="Klik untuk memperbesar foto sampel">
+                    <img class="self-face-photo-img" src="${esc(previewData)}" alt="Foto pembanding ${esc(person.nama || '')}" />
+                    <span class="self-face-photo-caption">Lihat Foto</span>
+                  </button>
+                ` : `
+                  <div class="self-enrolled-icon">${icon(isPending ? 'clock' : (isRejected ? 'x' : 'check'), 24)}</div>
+                `}
                 <div class="self-enrolled-content">
-                  <h4 class="self-enrolled-title">Foto Wajah Sudah Terdaftar</h4>
-                  <p class="self-enrolled-desc">
-                    Data wajah pembanding Anda telah tersimpan dan siap dikenali secara otomatis oleh <strong>Mesin Absen Wajah Sekolah</strong>.
-                  </p>
+                  <h4 class="self-enrolled-title">${enrolledTitle}</h4>
+                  <p class="self-enrolled-desc">${enrolledDesc}</p>
                   <div class="self-enrolled-meta">
-                    <span class="badge badge-green">${esc(d.sample_count)} sampel tersimpan</span>
+                    ${faceStatusBadgeHtml(approvalStatus, d.sample_count)}
                     ${d.enrolled_at ? `<span class="hint">Diperbarui ${esc(formatDate(d.enrolled_at))}</span>` : ''}
                   </div>
+                  ${!previewData ? '<div class="hint mt-xs">Pratinjau foto belum tersimpan pada data lama. Klik Perbarui Foto Wajah agar foto tampil di sini.</div>' : ''}
                   <div class="flex-row flex-wrap gap-sm mt-md">
-                    <button id="self-open-reenroll" type="button" class="btn btn-primary">${icon('camera', 16)} Perbarui / Rekam Ulang Foto Wajah</button>
+                    <button id="self-open-reenroll" type="button" class="btn btn-primary">${icon('camera', 16)} ${isRejected ? 'Rekam / Unggah Ulang Foto' : 'Perbarui / Rekam Ulang Foto Wajah'}</button>
                     ${canViewHistory ? `<button id="self-go-history" type="button" class="btn btn-outline">${icon('history', 16)} Lihat Riwayat Absensi</button>` : ''}
                   </div>
                 </div>
@@ -1302,7 +1647,7 @@ window.STA = window.STA || {};
               <div class="toolbar">
                 <div>
                   <h3 class="card-title">${reEnrollMode ? 'Perbarui Foto Wajah Pembanding' : 'Pendaftaran Foto Wajah Pembanding'}</h3>
-                  <div class="hint" id="self-status-text">Ambil 1–3 sampel foto wajah Anda agar dikenali oleh mesin absensi sekolah.</div>
+                  <div class="hint" id="self-status-text">Ambil 1–3 sampel foto wajah Anda${STA.state.user?.role === 'siswa' ? ' (perlu persetujuan Admin Sekolah sebelum bisa absen)' : ''}.</div>
                 </div>
                 <div class="toolbar-actions">
                   <button id="self-toggle-cam" type="button" class="btn btn-primary">${icon('camera', 16)} Mulai Kamera</button>
@@ -1321,6 +1666,7 @@ window.STA = window.STA || {};
               </div>
 
               <div id="self-banner" class="face-result-banner hidden"></div>
+              <div id="self-captured-preview" class="self-captured-strip hidden"></div>
 
               <div class="flex-row flex-wrap gap-sm mt-md">
                 <button id="self-capture-sample" type="button" class="btn btn-primary" disabled>Ambil Sampel Wajah (0/3)</button>
@@ -1332,20 +1678,52 @@ window.STA = window.STA || {};
           </div>
 
           <div class="card">
+            ${showEnroll && previewData ? `
+              <div class="mb-md">
+                <h3 class="card-title mb-xs">Foto Pembanding Saat Ini</h3>
+                <div class="self-current-photo-row">
+                  <button type="button" id="self-view-current-photo" class="self-face-photo-btn self-face-photo-sm" title="Klik untuk memperbesar">
+                    <img class="self-face-photo-img" src="${esc(previewData)}" alt="Foto pembanding saat ini" />
+                  </button>
+                  <div>
+                    ${faceStatusBadgeHtml(approvalStatus, d.sample_count)}
+                    <div class="hint mt-xs">Mengirim foto baru akan menggantikan foto pembanding ini${STA.state.user?.role === 'siswa' ? ' dan menunggu persetujuan Admin Sekolah kembali' : ''}.</div>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
             <h3 class="card-title mb-sm">Panduan Singkat</h3>
             <ol class="guide-list">
-              <li>Portal ini khusus digunakan untuk mendaftarkan atau memperbarui <strong>Foto Wajah Pembanding</strong> Anda.</li>
-              <li>Pastikan wajah terlihat jelas tanpa masker atau kacamata gelap dan pencahayaan cukup saat mengambil <strong>1–3 sampel foto</strong> (hadap lurus dan sedikit serong) lalu klik <strong>Simpan Foto Pembanding</strong>.</li>
-              <li>Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah Sekolah</strong>.</li>
+              <li>Portal ini digunakan untuk mendaftarkan, melihat, atau memperbarui <strong>Foto Wajah Pembanding</strong> Anda.</li>
+              <li>Pastikan wajah terlihat jelas tanpa masker atau kacamata gelap dan pencahayaan cukup saat mengambil <strong>1–3 sampel foto</strong> lalu klik <strong>Simpan Foto Pembanding</strong>.</li>
+              <li>${STA.state.user?.role === 'siswa'
+                ? 'Khusus siswa, foto wajah pembanding <strong>harus disetujui oleh Admin Sekolah</strong> terlebih dahulu sebelum Anda dapat absen di <strong>Mesin Absen Wajah Sekolah</strong>.'
+                : 'Setelah foto wajah terdaftar, lakukan <strong>absensi Masuk &amp; Pulang harian</strong> secara langsung di <strong>Mesin Absen Wajah Sekolah</strong>.'}</li>
             </ol>
           </div>
         </div>
       `;
 
+      const bindPhotoModal = (btnId) => {
+        root.querySelector(btnId)?.addEventListener('click', () => {
+          openFacePhotoModal({
+            nama: person.nama || STA.state.user?.nama || '-',
+            sublabel: person.sublabel || '',
+            kode: person.kode || '',
+            previewData,
+            approvalStatus,
+            sampleCount: d.sample_count,
+            rejectNote,
+          });
+        });
+      };
+
       if (!showEnroll) {
+        bindPhotoModal('#self-view-photo');
         root.querySelector('#self-open-reenroll')?.addEventListener('click', () => {
           reEnrollMode = true;
           enrollSamples = [];
+          enrollPreviewData = null;
           loadAndRender();
         });
         root.querySelector('#self-go-history')?.addEventListener('click', () => {
@@ -1353,6 +1731,8 @@ window.STA = window.STA || {};
         });
         return;
       }
+
+      bindPhotoModal('#self-view-current-photo');
 
       const vid = root.querySelector('#self-video');
       const cvs = root.querySelector('#self-overlay');
@@ -1431,8 +1811,11 @@ window.STA = window.STA || {};
       root.querySelector('#self-cancel-reenroll')?.addEventListener('click', () => {
         reEnrollMode = false;
         enrollSamples = [];
+        enrollPreviewData = null;
         loadAndRender();
       });
+
+      const capturedStrip = root.querySelector('#self-captured-preview');
 
       capBtn.onclick = async () => {
         if (enrollSamples.length >= 3) return;
@@ -1450,6 +1833,18 @@ window.STA = window.STA || {};
             return;
           }
           enrollSamples.push(det.descriptor);
+          const thumb = captureVideoPreviewDataUrl(vid, det.box);
+          if (thumb) {
+            if (!enrollPreviewData) enrollPreviewData = thumb;
+            if (capturedStrip) {
+              capturedStrip.classList.remove('hidden');
+              const imgEl = document.createElement('img');
+              imgEl.className = 'face-sample-thumb';
+              imgEl.src = thumb;
+              imgEl.alt = `Sampel ${enrollSamples.length}`;
+              capturedStrip.appendChild(imgEl);
+            }
+          }
           STA.face.playChime(true);
           capBtn.textContent = `Ambil Sampel Wajah (${enrollSamples.length}/3)`;
           saveBtn.disabled = false;
@@ -1465,11 +1860,12 @@ window.STA = window.STA || {};
         try {
           const saved = await apiFetch('/face/self/enroll', {
             method: 'POST',
-            body: { descriptors: enrollSamples },
+            body: { descriptors: enrollSamples, preview_data: enrollPreviewData },
           });
           toast(saved.message || 'Foto wajah pembanding berhasil disimpan', 'success');
           reEnrollMode = false;
           enrollSamples = [];
+          enrollPreviewData = null;
           await loadAndRender();
         } catch (err) {
           toast(err.message, 'error');
@@ -1485,18 +1881,23 @@ window.STA = window.STA || {};
         try {
           statusText.textContent = 'Memproses foto wajah...';
           const vectors = [];
+          let uploadedPreview = null;
           for (const f of files) {
             const resDet = await STA.face.detectDescriptorFromFile(f);
             vectors.push(resDet.descriptor);
+            if (!uploadedPreview) {
+              uploadedPreview = await captureFilePreviewDataUrl(f, resDet.box);
+            }
           }
           const saved = await apiFetch('/face/self/enroll', {
             method: 'POST',
-            body: { descriptors: vectors },
+            body: { descriptors: vectors, preview_data: uploadedPreview },
           });
           STA.face.playChime(true);
           toast(saved.message || 'Foto wajah pembanding berhasil disimpan', 'success');
           reEnrollMode = false;
           enrollSamples = [];
+          enrollPreviewData = null;
           await loadAndRender();
         } catch (err) {
           toast(err.message, 'error');
