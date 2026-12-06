@@ -143,14 +143,15 @@ window.STA = window.STA || {};
 
     const srcW = mediaEl.videoWidth || mediaEl.naturalWidth || w;
     const srcH = mediaEl.videoHeight || mediaEl.naturalHeight || h;
-    const scaleX = w / srcW;
-    const scaleY = h / srcH;
+    const scale = Math.max(w / srcW, h / srcH);
+    const offX = (w - srcW * scale) / 2;
+    const offY = (h - srcH * scale) / 2;
 
     const bx = detection.box;
-    const x = bx.x * scaleX;
-    const y = bx.y * scaleY;
-    const bw = bx.width * scaleX;
-    const bh = bx.height * scaleY;
+    const x = offX + bx.x * scale;
+    const y = offY + bx.y * scale;
+    const bw = bx.width * scale;
+    const bh = bx.height * scale;
 
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;

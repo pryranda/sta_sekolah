@@ -1459,6 +1459,17 @@ tbody tr:hover {
 .face-guide-overlay.is-matched .face-guide-corners {
   stroke: var(--success);
 }
+.face-guide-overlay.is-align .face-guide-shape {
+  stroke: var(--gold-bright);
+  stroke-dasharray: 5 4;
+}
+.face-guide-overlay.is-align .face-guide-corners {
+  stroke: var(--gold-bright);
+}
+.face-guide-overlay.is-align .face-guide-pill {
+  background: color-mix(in srgb, var(--warning-text) 92%, var(--stage));
+  border-color: color-mix(in srgb, var(--gold-bright) 80%, var(--text-inverse));
+}
 .face-guide-overlay.is-unknown .face-guide-shape {
   stroke: color-mix(in srgb, var(--danger) 85%, var(--text-inverse));
 }

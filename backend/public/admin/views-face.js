@@ -52,10 +52,112 @@ window.STA = window.STA || {};
     if (!el) return;
     el.classList.toggle('is-matched', state === 'matched');
     el.classList.toggle('is-unknown', state === 'unknown');
+    el.classList.toggle('is-align', state === 'align');
     if (hintText !== undefined) {
       const hintEl = el.querySelector('[data-guide-hint]');
       if (hintEl && hintEl.textContent !== hintText) hintEl.textContent = hintText;
     }
+  }
+
+  /**
+   * Validasi apakah wajah berada tepat di dalam oval panduan dan pada jarak
+   * yang sesuai (tidak terlalu jauh / terlalu dekat).
+   * Koordinat diselaraskan dengan SVG viewBox="0 0 320 240" (preserveAspectRatio="xMidYMid meet")
+   * dan video object-fit: cover.
+   */
+  function evaluateFaceFrameFit(mediaEl, detection) {
+    if (!mediaEl || !detection || !detection.box) {
+      return {
+        ok: false,
+        reason: 'none',
+        boxLabel: 'Wajah tidak terdeteksi',
+        hint: 'Posisikan wajah di dalam bingkai oval',
+      };
+    }
+
+    const W = mediaEl.clientWidth || mediaEl.videoWidth || 640;
+    const H = mediaEl.clientHeight || mediaEl.videoHeight || 480;
+    const srcW = mediaEl.videoWidth || mediaEl.naturalWidth || W;
+    const srcH = mediaEl.videoHeight || mediaEl.naturalHeight || H;
+    if (!W || !H || !srcW || !srcH) return { ok: true, reason: 'ok', boxLabel: '', hint: '' };
+
+    // Proyeksi video (object-fit: cover) ke koordinat tampilan container
+    const vidScale = Math.max(W / srcW, H / srcH);
+    const vidOffX = (W - srcW * vidScale) / 2;
+    const vidOffY = (H - srcH * vidScale) / 2;
+
+    const bx = detection.box;
+    const fx = vidOffX + bx.x * vidScale;
+    const fy = vidOffY + bx.y * vidScale;
+    const fw = bx.width * vidScale;
+    const fh = bx.height * vidScale;
+    const faceCx = fx + fw / 2;
+    const faceCy = fy + fh / 2;
+
+    // Proyeksi oval SVG (cx=160, cy=86, rx=40, ry=50 pada viewBox 320x240)
+    const svgScale = Math.min(W / 320, H / 240);
+    const svgOffX = (W - 320 * svgScale) / 2;
+    const svgOffY = (H - 240 * svgScale) / 2;
+    const ovalCx = svgOffX + 160 * svgScale;
+    const ovalCy = svgOffY + 86 * svgScale;
+    const ovalRx = 40 * svgScale;
+    const ovalRy = 50 * svgScale;
+    const ovalW = ovalRx * 2;
+    const ovalH = ovalRy * 2;
+
+    // 1. Cek jarak (ukuran wajah relatif terhadap oval)
+    const sizeRatio = Math.max(fw / ovalW, fh / ovalH);
+    if (sizeRatio < 0.72) {
+      return {
+        ok: false,
+        reason: 'too_far',
+        boxLabel: 'Terlalu jauh — mendekat ke bingkai',
+        hint: 'Mendekat ke kamera agar wajah memenuhi bingkai oval',
+      };
+    }
+    if (sizeRatio > 1.48) {
+      return {
+        ok: false,
+        reason: 'too_close',
+        boxLabel: 'Terlalu dekat — mundur sedikit',
+        hint: 'Mundur sedikit agar wajah pas di dalam bingkai oval',
+      };
+    }
+
+    // 2. Cek keselarasan pusat wajah terhadap pusat oval
+    const targetCy = ovalCy + 0.08 * ovalRy;
+    const dx = (faceCx - ovalCx) / ovalRx;
+    const dy = (faceCy - targetCy) / ovalRy;
+    const tol = 0.55;
+    const normDistSq = (dx / tol) * (dx / tol) + (dy / tol) * (dy / tol);
+
+    // Pastikan juga wajah berada di dalam area jendela bingkai terang (72..248, 20..206)
+    const frameLeft = svgOffX + 72 * svgScale;
+    const frameRight = svgOffX + 248 * svgScale;
+    const frameTop = svgOffY + 20 * svgScale;
+    const frameBottom = svgOffY + 206 * svgScale;
+    const outOfWindow =
+      fx < frameLeft - 8 ||
+      (fx + fw) > frameRight + 8 ||
+      fy < frameTop - 8 ||
+      (fy + fh) > frameBottom + 8;
+
+    if (normDistSq > 1 || outOfWindow) {
+      let hint = 'Posisikan wajah tepat di dalam bingkai oval';
+      if (Math.abs(dy) > Math.abs(dx) && dy > tol) {
+        hint = 'Angkat wajah / posisi sedikit ke atas agar pas di oval';
+      } else if (Math.abs(dy) > Math.abs(dx) && dy < -tol) {
+        hint = 'Turunkan wajah sedikit agar pas di dalam bingkai oval';
+      }
+      return {
+        ok: false,
+        reason: 'off_frame',
+        boxLabel: 'Posisikan wajah di dalam bingkai',
+        hint,
+      };
+    }
+
+    return { ok: true, reason: 'ok', boxLabel: '', hint: '' };
   }
 
   async function renderFaceAbsensi(root) {
@@ -566,43 +668,49 @@ window.STA = window.STA || {};
             if (!detected) {
               STA.face.clearCanvas(cvs);
               setFaceGuideState(guideEl, '', GUIDE_IDLE_HINT);
-            } else if (!matcher) {
-              STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Belum ada wajah terdaftar', color: '#D97706' });
-              setFaceGuideState(guideEl, '', 'Belum ada wajah terdaftar');
             } else {
-              const match = matcher.findBestMatch(detected.rawDescriptor);
-              if (match.label === 'unknown') {
-                STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Wajah tidak dikenali', color: '#DC2626' });
-                setFaceGuideState(guideEl, 'unknown', 'Wajah belum terdaftar');
+              const fit = evaluateFaceFrameFit(vid, detected);
+              if (!fit.ok) {
+                STA.face.drawDetectionBox(cvs, vid, detected, { label: fit.boxLabel, color: '#D97706' });
+                setFaceGuideState(guideEl, 'align', fit.hint);
+              } else if (!matcher) {
+                STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Belum ada wajah terdaftar', color: '#D97706' });
+                setFaceGuideState(guideEl, 'align', 'Belum ada wajah terdaftar');
               } else {
-                const person = enrolledMap.get(match.label);
-                const conf = STA.face.distanceToConfidence(match.distance);
-                const rec = todayStatusMap.get(match.label);
-                const inCooldown = (Date.now() - (recentScanAt.get(match.label) || 0)) < 12000;
-                const displayName = person ? person.nama : match.label;
-                let boxLabel = `${displayName} (${conf}%)`;
-                let guideHint = inCooldown
-                  ? `${displayName} — tunggu sebentar sebelum pindai ulang`
-                  : 'Wajah dikenali — mencatat absensi...';
-                let boxColor = '#16A34A';
+                const match = matcher.findBestMatch(detected.rawDescriptor);
+                if (match.label === 'unknown') {
+                  STA.face.drawDetectionBox(cvs, vid, detected, { label: 'Wajah tidak dikenali', color: '#DC2626' });
+                  setFaceGuideState(guideEl, 'unknown', 'Wajah belum terdaftar');
+                } else {
+                  const person = enrolledMap.get(match.label);
+                  const conf = STA.face.distanceToConfidence(match.distance);
+                  const rec = todayStatusMap.get(match.label);
+                  const inCooldown = (Date.now() - (recentScanAt.get(match.label) || 0)) < 12000;
+                  const displayName = person ? person.nama : match.label;
+                  let boxLabel = `${displayName} (${conf}%)`;
+                  let guideHint = inCooldown
+                    ? `${displayName} — tunggu sebentar sebelum pindai ulang`
+                    : 'Wajah dikenali — mencatat absensi...';
+                  let boxColor = '#16A34A';
 
-                if (rec && rec.jam_masuk && rec.jam_pulang) {
-                  boxLabel = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
-                  guideHint = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
-                  boxColor = '#16A34A';
-                } else if (rec && rec.jam_masuk) {
-                  boxLabel = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
-                  guideHint = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
-                  boxColor = '#16A34A';
-                }
+                  if (rec && rec.jam_masuk && rec.jam_pulang) {
+                    boxLabel = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                    guideHint = `${displayName} · Sudah berhasil Absen Pulang ${formatTime(rec.jam_pulang)}`;
+                    boxColor = '#16A34A';
+                  } else if (rec && rec.jam_masuk) {
+                    boxLabel = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                    guideHint = `${displayName} · Sudah berhasil Absen Masuk ${formatTime(rec.jam_masuk)}`;
+                    boxColor = '#16A34A';
+                  }
 
-                setFaceGuideState(guideEl, 'matched', guideHint);
-                STA.face.drawDetectionBox(cvs, vid, detected, {
-                  label: boxLabel,
-                  color: boxColor,
-                });
-                if (person && !inCooldown) {
-                  await submitMatch(person, detected.descriptor, conf);
+                  setFaceGuideState(guideEl, 'matched', guideHint);
+                  STA.face.drawDetectionBox(cvs, vid, detected, {
+                    label: boxLabel,
+                    color: boxColor,
+                  });
+                  if (person && !inCooldown) {
+                    await submitMatch(person, detected.descriptor, conf);
+                  }
                 }
               }
             }
@@ -939,6 +1047,13 @@ window.STA = window.STA || {};
               toast('Wajah tidak terlihat jelas. Coba dekatkan & pastikan cukup cahaya.', 'error');
               return;
             }
+            const fit = evaluateFaceFrameFit(vid, det);
+            if (!fit.ok) {
+              STA.face.drawDetectionBox(cvs, vid, det, { label: fit.boxLabel, color: '#D97706' });
+              setFaceGuideState(guideEl, 'align', fit.hint);
+              toast(fit.hint, 'error');
+              return;
+            }
             STA.face.drawDetectionBox(cvs, vid, det, { label: `Sampel ${samples.length + 1} OK`, color: '#16a34a' });
             samples.push(det.descriptor);
             STA.face.playChime(true);
@@ -1226,8 +1341,14 @@ window.STA = window.STA || {};
               STA.face.clearCanvas(cvs);
               setFaceGuideState(guideEl, '', SELF_GUIDE_IDLE_HINT);
             } else {
-              STA.face.drawDetectionBox(cvs, vid, det, { label: 'Wajah Terdeteksi', color: '#2563EB' });
-              setFaceGuideState(guideEl, 'matched', 'Wajah pas — klik Ambil Sampel Wajah');
+              const fit = evaluateFaceFrameFit(vid, det);
+              if (!fit.ok) {
+                STA.face.drawDetectionBox(cvs, vid, det, { label: fit.boxLabel, color: '#D97706' });
+                setFaceGuideState(guideEl, 'align', fit.hint);
+              } else {
+                STA.face.drawDetectionBox(cvs, vid, det, { label: 'Wajah Pas di Bingkai', color: '#16A34A' });
+                setFaceGuideState(guideEl, 'matched', 'Wajah pas — klik Ambil Sampel Wajah');
+              }
             }
           }
         } catch {
@@ -1279,6 +1400,12 @@ window.STA = window.STA || {};
           const det = await STA.face.detectSingleDescriptor(vid, 416);
           if (!det) {
             toast('Wajah belum terdeteksi jelas di kamera.', 'error');
+            return;
+          }
+          const fit = evaluateFaceFrameFit(vid, det);
+          if (!fit.ok) {
+            setFaceGuideState(guideEl, 'align', fit.hint);
+            toast(fit.hint, 'error');
             return;
           }
           enrollSamples.push(det.descriptor);
